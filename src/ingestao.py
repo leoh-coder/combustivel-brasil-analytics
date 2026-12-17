@@ -89,19 +89,52 @@ def filtrar_links_csv(
     return selecionados, ignorados
 
 
+def tamanho_remoto(url: str) -> Optional[int]:
+    """Tamanho do arquivo no servidor, ou None se o servidor não informar."""
+    try:
+        resposta = requests.head(url, allow_redirects=True, timeout=30)
+        resposta.raise_for_status()
+        total = int(resposta.headers.get("content-length", 0))
+        return total or None
+    except (requests.exceptions.RequestException, ValueError):
+        return None
+
+
+def arquivo_completo(destino: Path, url: str) -> bool:
+    """True se o arquivo local existe e tem o mesmo tamanho do servidor.
+
+    Se o servidor não informar o tamanho, considera completo (não dá para saber).
+    """
+    if not destino.exists():
+        return False
+    remoto = tamanho_remoto(url)
+    if remoto is None:
+        return True
+    return destino.stat().st_size == remoto
+
+
 def download_csv(url: str, destino: Path, chunk_size: int = 8192) -> Path:
     logger.info(f"Baixando: {url}")
     response = requests.get(url, stream=True, timeout=60)
     response.raise_for_status()
 
     total = int(response.headers.get("content-length", 0))
+    parcial = destino.with_name(destino.name + ".part")
 
-    with open(destino, "wb") as f:
+    with open(parcial, "wb") as f:
         with tqdm(total=total, unit="B", unit_scale=True, desc=destino.name) as pbar:
             for chunk in response.iter_content(chunk_size=chunk_size):
                 f.write(chunk)
                 pbar.update(len(chunk))
 
+    if total and parcial.stat().st_size != total:
+        tamanho = parcial.stat().st_size
+        parcial.unlink()
+        raise IOError(
+            f"Download incompleto de {destino.name}: {tamanho} de {total} bytes"
+        )
+
+    parcial.replace(destino)
     logger.info(f"Salvo em: {destino}")
     return destino
 
@@ -139,17 +172,19 @@ def download_todos_csvs(
             nome_arquivo += ".csv"
         destino = destino_dir / nome_arquivo
 
-        if destino.exists():
-            logger.info(f"Arquivo já existe, pulando: {destino.name}")
+        if arquivo_completo(destino, link["url"]):
+            logger.info(f"Arquivo já existe e está completo, pulando: {destino.name}")
             arquivos.append(destino)
             pulados += 1
             continue
+        if destino.exists():
+            logger.warning(f"Arquivo incompleto, baixando de novo: {destino.name}")
 
         try:
             arquivo = download_csv(link["url"], destino)
             arquivos.append(arquivo)
             baixados += 1
-        except requests.exceptions.RequestException as e:
+        except (requests.exceptions.RequestException, IOError) as e:
             logger.error(f"Erro ao baixar {link['url']}: {e}")
 
     logger.info(
