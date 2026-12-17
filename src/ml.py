@@ -15,6 +15,24 @@ logger = setup_logger("ml")
 warnings.filterwarnings("ignore", category=FutureWarning, module="sklearn")
 
 
+def _completar_meses(df: pd.DataFrame) -> pd.DataFrame:
+    """Insere linhas vazias nos meses que não existem na série.
+
+    Os lags e as médias móveis são calculados por linha, então, sem isso, um
+    "mês anterior" depois de um buraco seria na verdade de vários meses antes.
+    Com as linhas vazias, esses valores ficam NaN e a linha é descartada.
+    """
+    periodo = df["ano"].astype(int) * 12 + df["mes"].astype(int) - 1
+    completo = pd.RangeIndex(periodo.min(), periodo.max() + 1)
+    if len(completo) == len(df):
+        return df
+    base = df.assign(_periodo=periodo.values).set_index("_periodo")
+    base = base.reindex(completo)
+    base["ano"] = base.index // 12
+    base["mes"] = base.index % 12 + 1
+    return base.reset_index(drop=True)
+
+
 def preparar_features_temporais(
     df: pd.DataFrame,
     coluna_preco: str = "preco_medio",
@@ -22,6 +40,7 @@ def preparar_features_temporais(
     target_retorno: bool = True,
 ) -> pd.DataFrame:
     df = df.sort_values(["ano", "mes"]).copy()
+    df = _completar_meses(df)
 
     for i in range(1, lags + 1):
         df[f"lag_{i}"] = df[coluna_preco].shift(i)
@@ -59,8 +78,8 @@ def treinar_modelo_previsao(
     if "preco_brent_usd" in df.columns:
         feature_cols.append("preco_brent_usd")
 
+    feature_cols = [c for c in feature_cols if c != "variacao_pct"]
     if target_retorno and "variacao_pct" in df.columns:
-        feature_cols = [c for c in feature_cols if c != "variacao_pct"]
         y = df["variacao_pct"]
     else:
         y = df[coluna_preco]
@@ -132,15 +151,19 @@ def treinar_baselines(
     if "preco_brent_usd" in df.columns:
         feature_cols.append("preco_brent_usd")
 
+    feature_cols = [c for c in feature_cols if c != "variacao_pct"]
     if target_retorno and "variacao_pct" in df.columns:
-        feature_cols = [c for c in feature_cols if c != "variacao_pct"]
         y = df["variacao_pct"]
-        naive_series = df["variacao_pct"].shift(1).fillna(0)
-        mm3_series = df["variacao_pct"].rolling(3).mean().shift(1).fillna(0)
+        # variações dos meses anteriores, calculadas a partir dos lags (que respeitam as datas)
+        var1 = df["lag_1"] / df["lag_2"] - 1
+        var2 = df["lag_2"] / df["lag_3"] - 1
+        var3 = df["lag_3"] / df["lag_4"] - 1
+        naive_series = var1
+        mm3_series = (var1 + var2 + var3) / 3
     else:
         y = df[coluna_preco]
-        naive_series = df[coluna_preco].shift(1).fillna(method="bfill")
-        mm3_series = df[coluna_preco].rolling(3).mean().shift(1).fillna(method="bfill")
+        naive_series = df["lag_1"]
+        mm3_series = df["media_movel_3m"]
 
     X = df[feature_cols]
     tscv = TimeSeriesSplit(n_splits=n_splits)
@@ -415,10 +438,6 @@ def prever_proximo_periodo(
             nova_linha["media_movel_3m"] = precos_recentes[-3:].mean()
         if "media_movel_6m" in feature_cols:
             nova_linha["media_movel_6m"] = precos_recentes[-6:].mean()
-        if "variacao_pct" in feature_cols:
-            nova_linha["variacao_pct"] = (
-                (precos_recentes[-1] - precos_recentes[-2]) / precos_recentes[-2]
-            )
         if "variacao_pct_3m" in feature_cols:
             nova_linha["variacao_pct_3m"] = (
                 (precos_recentes[-1] - precos_recentes[-4]) / precos_recentes[-4]
