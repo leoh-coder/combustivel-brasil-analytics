@@ -96,6 +96,16 @@ class TestFeaturesTemporais:
         resultado = preparar_features_temporais(df, lags=6)
         assert len(resultado) < len(df)
 
+    def test_features_nao_usam_preco_do_mes(self):
+        df = criar_serie_temporal(60)
+        alterado = df.copy()
+        alterado.loc[alterado.index[-1], "preco_medio"] *= 2
+
+        cols = ["media_movel_3m", "media_movel_6m", "variacao_pct_3m"] + [f"lag_{i}" for i in range(1, 7)]
+        original = preparar_features_temporais(df).iloc[-1][cols]
+        novo = preparar_features_temporais(alterado).iloc[-1][cols]
+        pd.testing.assert_series_equal(original, novo)
+
 
 class TestModeloPrevisao:
     def test_treina_random_forest(self):
