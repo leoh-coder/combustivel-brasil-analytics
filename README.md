@@ -25,7 +25,7 @@ O artefato processado atual consolida **20.484.968 registros** (2004–2025), e 
 - **Python 3.13** · pandas · DuckDB · PyArrow
 - **Machine Learning:** scikit-learn (Random Forest, Gradient Boosting, KMeans) · statsmodels (Holt-Winters)
 - **Dashboard:** Streamlit · Plotly
-- **Testes:** pytest — 56 testes automatizados
+- **Testes:** pytest — 68 testes automatizados
 - **Dados:** ANP · Banco Central do Brasil · EIA (U.S. Energy Information Administration)
 
 ---
@@ -56,7 +56,7 @@ Combustivel Brasil Analytics/
 │   ├── 03_eda.ipynb
 │   ├── 04_modelagem_ml.ipynb
 │   └── 05_correlacao.ipynb
-├── tests/                # 56 testes automatizados (ETL, ML, Scraping)
+├── tests/                # 68 testes automatizados (ETL, ML, Scraping)
 └── requirements.txt      # Dependências com versões fixas
 ```
 
@@ -85,8 +85,11 @@ cp .env.example .env
 ### 3. Baixar os dados da ANP
 
 ```bash
-jupyter notebook notebooks/01_ingestao.ipynb
+python scripts/download_anp.py
 ```
+
+O download confere o tamanho de cada arquivo e baixa de novo os que estiverem incompletos.
+Para conferir, refazer o ETL e rodar o notebook 04 de uma vez, use `python scripts/atualizar_dados.py`.
 
 ### 4. Executar o ETL
 
@@ -127,7 +130,7 @@ pytest tests/ -v
 
 | Periodo | Situacao |
 |---------|----------|
-| 2004-2025 | Em `data/raw`, ha 44 CSVs semestrais da ANP |
+| 2004-2025 | Em `data/raw`, ha 44 CSVs semestrais da ANP. A série mensal da gasolina tinha 220 dos 260 meses possíveis (faltavam 40, na maioria de fevereiro a junho de alguns primeiros semestres e no fim de 2020); parte disso parece download cortado. `scripts/atualizar_dados.py` baixa de novo só os arquivos incompletos e lista os meses que continuarem faltando |
 | 2004-2025 | Parquet principal (`data/processed/combustiveis_brasil.parquet`) com 20.484.968 registros |
 | 2004-2026* | Em `data/external`, dolar e Brent podem avancar alem de 2025 conforme disponibilidade das fontes |
 
@@ -139,12 +142,14 @@ pytest tests/ -v
 
 ## Resultados do ML
 
-- **Holt-Winters** prevê o preço em R$/litro. MAE de ~R$ 0,667/L na validação temporal. O R² pode ficar negativo por causa das quebras da série (COVID-19, guerra na Ucrânia), então o MAE é a métrica principal.
+- **Holt-Winters** prevê o preço em R$/litro. MAE de ~R$ 0,667/L na validação temporal (valor de uma execução anterior, ainda não reconferido). O R² pode ficar negativo por causa das quebras da série (COVID-19, guerra na Ucrânia), então o MAE é a métrica principal.
 - **Random Forest e Gradient Boosting** preveem a variação % do mês. As features usam só meses anteriores: lags, médias móveis e variação de 3 meses calculadas a partir do mês anterior, mais componentes sazonais.
 
 Validação com **TimeSeriesSplit** (5 janelas temporais).
 
 Uma versão anterior calculava as médias móveis e a variação de 3 meses incluindo o preço do próprio mês que o modelo tentava prever. Isso inflava o R². O cálculo foi corrigido e há um teste que garante que as features não mudam quando o preço do mês muda.
+
+Os lags e as médias móveis são calculados por data: se faltar um mês na série, as linhas que dependem dele são descartadas, em vez de usar um mês mais antigo no lugar.
 
 Variação mensal de preço é difícil de prever. Sem esse vazamento, o esperado é R² perto de zero ou negativo, e os modelos são comparados com um baseline ingênuo (repetir a última variação). Para ver as métricas do Random Forest e do Gradient Boosting com os dados da ANP, rode o notebook 04 depois do ETL.
 
