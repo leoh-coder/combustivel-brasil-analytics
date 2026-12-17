@@ -26,11 +26,12 @@ def preparar_features_temporais(
     for i in range(1, lags + 1):
         df[f"lag_{i}"] = df[coluna_preco].shift(i)
 
-    df["media_movel_3m"] = df[coluna_preco].rolling(3).mean()
-    df["media_movel_6m"] = df[coluna_preco].rolling(6).mean()
+    preco_anterior = df[coluna_preco].shift(1)
+    df["media_movel_3m"] = preco_anterior.rolling(3).mean()
+    df["media_movel_6m"] = preco_anterior.rolling(6).mean()
 
     df["variacao_pct"] = df[coluna_preco].pct_change()
-    df["variacao_pct_3m"] = df[coluna_preco].pct_change(3)
+    df["variacao_pct_3m"] = preco_anterior.pct_change(3)
 
     df["mes_sin"] = np.sin(2 * np.pi * df["mes"] / 12)
     df["mes_cos"] = np.cos(2 * np.pi * df["mes"] / 12)
