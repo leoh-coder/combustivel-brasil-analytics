@@ -15,7 +15,7 @@ O artefato processado atual consolida **20.484.968 registros** (2004–2025), e 
 | **ETL** | Limpeza e enriquecimento de ~20,5M registros (artefato processado atual) com batch processing + DuckDB para evitar OOM |
 | **EDA** | Evolução histórica, sazonalidade, impacto de COVID / Guerra Ucrânia / política Petrobras |
 | **ML** | Previsão de preços (Holt-Winters + Random Forest + Gradient Boosting + baselines) + clustering de municípios por KMeans + análise contrafactual de impacto de choques externos |
-| **Correlação** | Correlação com lag entre preço do combustível, câmbio USD/BRL e Brent |
+| **Correlação** | Correlação entre preço do combustível, câmbio USD/BRL e Brent |
 | **Dashboard** | App Streamlit com 5 páginas, filtros dinâmicos e gráficos Plotly interativos |
 
 ---
@@ -23,9 +23,9 @@ O artefato processado atual consolida **20.484.968 registros** (2004–2025), e 
 ## Tecnologias
 
 - **Python 3.13** · pandas · DuckDB · PyArrow
-- **Machine Learning:** scikit-learn (Random Forest, Gradient Boosting, KMeans) · statsmodels>=0.14.0 (Holt-Winters)
+- **Machine Learning:** scikit-learn (Random Forest, Gradient Boosting, KMeans) · statsmodels (Holt-Winters)
 - **Dashboard:** Streamlit · Plotly
-- **Testes:** pytest — 55 testes automatizados
+- **Testes:** pytest — 56 testes automatizados
 - **Dados:** ANP · Banco Central do Brasil · EIA (U.S. Energy Information Administration)
 
 ---
@@ -56,7 +56,7 @@ Combustivel Brasil Analytics/
 │   ├── 03_eda.ipynb
 │   ├── 04_modelagem_ml.ipynb
 │   └── 05_correlacao.ipynb
-├── tests/                # 55 testes automatizados (ETL, ML, Scraping)
+├── tests/                # 56 testes automatizados (ETL, ML, Scraping)
 └── requirements.txt      # Dependências com versões fixas
 ```
 
@@ -67,8 +67,8 @@ Combustivel Brasil Analytics/
 ### 1. Clonar e instalar
 
 ```bash
-git clone https://github.com/leoh-coder/combustivel-brasil-analytics-review.git
-cd combustivel-brasil-analytics-review
+git clone https://github.com/leoh-coder/combustivel-brasil-analytics.git
+cd combustivel-brasil-analytics
 python -m venv .venv
 source .venv/bin/activate  # Linux/Mac
 # ou: .venv\Scripts\activate  (Windows)
@@ -139,15 +139,14 @@ pytest tests/ -v
 
 ## Resultados do ML
 
-| Modelo | Escala | MAE | R² |
-|--------|--------|-----|----|
-| Holt-Winters | Preço (R$/litro) | ~R$ 0,667/L | variável* |
-| Random Forest | Variação % mensal | ~0,0146 | ~0,30–0,50 |
-| Gradient Boosting | Variação % mensal | ~0,0140 | ~0,30–0,50 |
+- **Holt-Winters** prevê o preço em R$/litro. MAE de ~R$ 0,667/L na validação temporal. O R² pode ficar negativo por causa das quebras da série (COVID-19, guerra na Ucrânia), então o MAE é a métrica principal.
+- **Random Forest e Gradient Boosting** preveem a variação % do mês. As features usam só meses anteriores: lags, médias móveis e variação de 3 meses calculadas a partir do mês anterior, mais componentes sazonais.
 
-*R² do HW pode ser negativo em séries com quebras estruturais (COVID-19, guerra Ucrânia) — use o MAE como métrica principal.
+Validação com **TimeSeriesSplit** (5 janelas temporais).
 
-Validação com **TimeSeriesSplit** (5 janelas temporais) — sem vazamento de dados futuros.
+Uma versão anterior calculava as médias móveis e a variação de 3 meses incluindo o preço do próprio mês que o modelo tentava prever. Isso inflava o R². O cálculo foi corrigido e há um teste que garante que as features não mudam quando o preço do mês muda.
+
+Variação mensal de preço é difícil de prever. Sem esse vazamento, o esperado é R² perto de zero ou negativo, e os modelos são comparados com um baseline ingênuo (repetir a última variação). Para ver as métricas do Random Forest e do Gradient Boosting com os dados da ANP, rode o notebook 04 depois do ETL.
 
 ---
 
