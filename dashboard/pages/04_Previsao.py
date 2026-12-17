@@ -207,9 +207,10 @@ df_cmp = calcular_comparacao(df_produto.to_json(orient="split", date_format="iso
 
 df_ml = df_cmp[df_cmp["Escala"] == "Variação %"]
 if not df_ml.empty:
-    st.warning(
-        "⚠️ Em modelos de variação mensal, algumas métricas podem favorecer modelos lineares "
-        "por multicolinearidade entre lags e médias móveis. Use RF/GB como benchmark complementar."
+    st.info(
+        "Prever a variação mensal do preço é difícil: é normal o R² ficar perto de zero ou "
+        "negativo. Compare cada modelo com os baselines (repetir a última variação ou a média "
+        "dos últimos 3 meses) antes de confiar nele."
     )
 
 df_hw_row = df_cmp[df_cmp["Modelo"] == "Holt-Winters"]
