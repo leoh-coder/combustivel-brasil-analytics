@@ -18,10 +18,23 @@ import pandas as pd
 
 from src.cobertura import meses_faltando, resumir_lacunas
 from src.ingestao import download_todos_csvs
-from src.utils import DATA_PROCESSED, DATA_RAW, setup_logger
+from src.utils import DATA_EXTERNAL, DATA_PROCESSED, DATA_RAW, setup_logger
 
 logger = setup_logger("atualizar_dados")
 NOTEBOOK = Path(__file__).parent.parent / "notebooks" / "04_modelagem_ml.ipynb"
+
+
+def baixar_externos() -> None:
+    """Dólar (Banco Central) e Brent (EIA, com FRED de reserva), se ainda não existirem."""
+    from src.scraping import salvar_dados_externos
+
+    DATA_EXTERNAL.mkdir(parents=True, exist_ok=True)
+    esperados = [DATA_EXTERNAL / "cotacao_dolar.parquet", DATA_EXTERNAL / "preco_brent.parquet"]
+    if all(p.exists() for p in esperados):
+        logger.info("Dólar e Brent já existem em data/external; pulando.")
+        return
+    logger.info("Baixando dólar e Brent...")
+    salvar_dados_externos()
 
 
 def conferir_cobertura() -> None:
@@ -67,6 +80,8 @@ def main():
 
     arquivos = download_todos_csvs(DATA_RAW)
     logger.info(f"{len(arquivos)} arquivos da ANP conferidos em {DATA_RAW}")
+
+    baixar_externos()
 
     if not args.sem_etl:
         from src.etl import executar_pipeline_etl
