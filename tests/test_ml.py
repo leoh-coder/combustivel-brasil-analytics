@@ -285,3 +285,34 @@ class TestContrafactual:
         df = criar_serie_sazonal(36)
         with pytest.raises(ValueError, match="Sem dados após"):
             analise_contrafactual_holt_winters(df, ano_corte=2015)
+
+
+class TestVazamentoEBuracos:
+    def test_lag_respeita_meses_faltando(self):
+        df = criar_serie_temporal(60)
+        sem_meses = df.drop(index=df.index[[20, 21, 22]]).reset_index(drop=True)
+        resultado = preparar_features_temporais(sem_meses, lags=6)
+
+        preco = {(r.ano, r.mes): r.preco_medio for r in sem_meses.itertuples()}
+        for r in resultado.itertuples():
+            ano, mes = (r.ano, r.mes - 1) if r.mes > 1 else (r.ano - 1, 12)
+            assert r.lag_1 == preco[(ano, mes)]
+
+    def test_variacao_do_mes_nunca_e_feature(self):
+        df = preparar_features_temporais(criar_serie_temporal(80))
+        for retorno in (True, False):
+            modelo = treinar_modelo_previsao(df, target_retorno=retorno)
+            assert "variacao_pct" not in modelo["features"]
+
+    def test_passeio_aleatorio_nao_tem_r2_alto(self):
+        rng = np.random.default_rng(7)
+        n = 240
+        df = pd.DataFrame({
+            "ano": [2004 + i // 12 for i in range(n)],
+            "mes": [i % 12 + 1 for i in range(n)],
+            "preco_medio": 3 * np.cumprod(1 + rng.normal(0, 0.02, n)),
+        })
+        df = preparar_features_temporais(df)
+        for retorno in (True, False):
+            modelo = treinar_modelo_previsao(df, target_retorno=retorno)
+            assert modelo["metricas_cv"]["r2"]["media"] < 0.3
