@@ -2,41 +2,85 @@ from unittest.mock import MagicMock, patch
 
 import pandas as pd
 import pytest
+import requests
 
 from src import ingestao
 from src.cobertura import meses_faltando, resumir_lacunas
 
 
 class RespostaFalsa:
-    def __init__(self, conteudo: bytes, tamanho_informado: int):
+    """Resposta simulada. Se cortar_em for dado, a conexão cai nesse byte."""
+
+    def __init__(self, conteudo: bytes, status=200, cortar_em=None):
         self.conteudo = conteudo
-        self.headers = {"content-length": str(tamanho_informado)}
+        self.status_code = status
+        self.headers = {"content-length": str(len(conteudo))}
+        self.cortar_em = cortar_em
 
     def raise_for_status(self):
         pass
 
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
     def iter_content(self, chunk_size=8192):
-        for i in range(0, len(self.conteudo), chunk_size):
-            yield self.conteudo[i:i + chunk_size]
+        dados = self.conteudo if self.cortar_em is None else self.conteudo[: self.cortar_em]
+        for i in range(0, len(dados), chunk_size):
+            yield dados[i:i + chunk_size]
+        if self.cortar_em is not None:
+            raise requests.exceptions.ChunkedEncodingError("conexão cortada")
 
 
 class TestDownload:
     @patch("src.ingestao.requests.get")
     def test_salva_arquivo_completo(self, mock_get, tmp_path):
-        mock_get.return_value = RespostaFalsa(b"a" * 100, 100)
+        mock_get.return_value = RespostaFalsa(b"a" * 100)
         destino = tmp_path / "ca-2020-02.csv"
         ingestao.download_csv("http://x/ca.csv", destino)
         assert destino.read_bytes() == b"a" * 100
         assert not (tmp_path / "ca-2020-02.csv.part").exists()
 
+    @patch("src.ingestao.time.sleep")
     @patch("src.ingestao.requests.get")
-    def test_download_cortado_nao_deixa_arquivo(self, mock_get, tmp_path):
-        mock_get.return_value = RespostaFalsa(b"a" * 40, 100)
-        destino = tmp_path / "ca-2020-02.csv"
+    def test_continua_de_onde_parou_quando_a_conexao_cai(self, mock_get, _, tmp_path):
+        conteudo = bytes(range(256)) * 4
+        chamadas = []
+
+        def falso(url, **kwargs):
+            chamadas.append(kwargs["headers"].get("Range"))
+            if len(chamadas) == 1:
+                return RespostaFalsa(conteudo, cortar_em=300)
+            inicio = int(kwargs["headers"]["Range"].split("=")[1].rstrip("-"))
+            return RespostaFalsa(conteudo[inicio:], status=206)
+
+        mock_get.side_effect = falso
+        destino = tmp_path / "a.csv"
+        ingestao.download_csv("http://x/a.csv", destino)
+        assert destino.read_bytes() == conteudo
+        assert chamadas == [None, "bytes=300-"]
+
+    @patch("src.ingestao.time.sleep")
+    @patch("src.ingestao.requests.get")
+    def test_recomeca_se_o_servidor_ignora_o_range(self, mock_get, _, tmp_path):
+        conteudo = b"abcdefghij" * 50
+        respostas = iter([RespostaFalsa(conteudo, cortar_em=120), RespostaFalsa(conteudo)])
+        mock_get.side_effect = lambda url, **kw: next(respostas)
+        destino = tmp_path / "a.csv"
+        ingestao.download_csv("http://x/a.csv", destino)
+        assert destino.read_bytes() == conteudo
+
+    @patch("src.ingestao.time.sleep")
+    @patch("src.ingestao.requests.get")
+    def test_desiste_depois_das_tentativas_e_nao_deixa_arquivo(self, mock_get, _, tmp_path):
+        mock_get.side_effect = lambda url, **kw: RespostaFalsa(b"a" * 100, cortar_em=40)
+        destino = tmp_path / "a.csv"
         with pytest.raises(IOError):
-            ingestao.download_csv("http://x/ca.csv", destino)
+            ingestao.download_csv("http://x/a.csv", destino)
         assert not destino.exists()
-        assert not (tmp_path / "ca-2020-02.csv.part").exists()
+        assert not (tmp_path / "a.csv.part").exists()
 
     @patch("src.ingestao.tamanho_remoto", return_value=100)
     def test_arquivo_cortado_e_considerado_incompleto(self, _, tmp_path):
