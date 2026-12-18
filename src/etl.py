@@ -28,11 +28,14 @@ def _normalizar_serie(serie: pd.Series) -> pd.Series:
 
 
 def _ler_csv(csv_file: Path) -> Optional[pd.DataFrame]:
+    ultimo_erro = None
     for sep, enc in [(";", "utf-8"), (";", "latin-1"), ("\t", "utf-8")]:
         try:
             return pd.read_csv(csv_file, sep=sep, encoding=enc, low_memory=False)
-        except (UnicodeDecodeError, pd.errors.ParserError, pd.errors.EmptyDataError):
+        except (UnicodeDecodeError, pd.errors.ParserError, pd.errors.EmptyDataError) as e:
+            ultimo_erro = f"sep={sep!r} enc={enc}: {e}"
             continue
+    logger.error(f"  Motivo da falha em {csv_file.name} ({csv_file.stat().st_size} bytes): {ultimo_erro}")
     return None
 
 
