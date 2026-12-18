@@ -4,6 +4,9 @@ refaz o ETL, mostra quais meses ainda faltam e roda o notebook 04.
     python scripts/atualizar_dados.py
 
 Precisa de internet e acesso ao site da ANP. Para pular uma etapa:
+    --sem-download    não acessa a ANP; usa os CSVs que já estão em data/raw
+                      (útil se o site estiver bloqueando ou se você baixou
+                      arquivos à mão pelo navegador)
     --sem-etl         só confere e baixa os arquivos
     --sem-notebook    não roda o notebook 04
 """
@@ -74,12 +77,17 @@ def rodar_notebook() -> None:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
+    parser.add_argument("--sem-download", action="store_true")
     parser.add_argument("--sem-etl", action="store_true")
     parser.add_argument("--sem-notebook", action="store_true")
     args = parser.parse_args()
 
-    arquivos = download_todos_csvs(DATA_RAW)
-    logger.info(f"{len(arquivos)} arquivos da ANP conferidos em {DATA_RAW}")
+    if args.sem_download:
+        arquivos = sorted(DATA_RAW.glob("*.csv"))
+        logger.info(f"Sem download: usando {len(arquivos)} CSVs que já estão em {DATA_RAW}")
+    else:
+        arquivos = download_todos_csvs(DATA_RAW)
+        logger.info(f"{len(arquivos)} arquivos da ANP conferidos em {DATA_RAW}")
 
     baixar_externos()
 
