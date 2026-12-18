@@ -1,6 +1,7 @@
 import re
 import shutil
 import unicodedata
+import zipfile
 from pathlib import Path
 from typing import Optional
 
@@ -28,10 +29,25 @@ def _normalizar_serie(serie: pd.Series) -> pd.Series:
 
 
 def _ler_csv(csv_file: Path) -> Optional[pd.DataFrame]:
+    # Alguns arquivos antigos da ANP (2005, 2014) são ZIPs com extensão .csv.
+    if zipfile.is_zipfile(csv_file):
+        with zipfile.ZipFile(csv_file) as z:
+            internos = [n for n in z.namelist() if n.lower().endswith(".csv")]
+            if not internos:
+                logger.error(f"  {csv_file.name} é um ZIP sem CSV dentro")
+                return None
+            with z.open(internos[0]) as f:
+                return _ler_fluxo(f, csv_file)
+    return _ler_fluxo(csv_file, csv_file)
+
+
+def _ler_fluxo(origem, csv_file: Path) -> Optional[pd.DataFrame]:
     ultimo_erro = None
     for sep, enc in [(";", "utf-8"), (";", "latin-1"), ("\t", "utf-8")]:
         try:
-            return pd.read_csv(csv_file, sep=sep, encoding=enc, low_memory=False)
+            if hasattr(origem, "seek"):
+                origem.seek(0)
+            return pd.read_csv(origem, sep=sep, encoding=enc, low_memory=False)
         except (UnicodeDecodeError, pd.errors.ParserError, pd.errors.EmptyDataError) as e:
             ultimo_erro = f"sep={sep!r} enc={enc}: {e}"
             continue
