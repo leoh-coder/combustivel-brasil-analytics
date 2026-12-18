@@ -1,4 +1,5 @@
 import re
+import time
 import unicodedata
 from pathlib import Path
 from typing import Optional
@@ -113,30 +114,63 @@ def arquivo_completo(destino: Path, url: str) -> bool:
     return destino.stat().st_size == remoto
 
 
+TENTATIVAS_DOWNLOAD = 6
+ESPERA_ENTRE_TENTATIVAS = 5  # segundos, multiplicado pelo número da tentativa
+CABECALHOS = {"User-Agent": "Mozilla/5.0 (combustivel-brasil-analytics)"}
+
+
+def _baixar_uma_vez(url: str, parcial: Path, chunk_size: int) -> Optional[int]:
+    """Baixa (ou continua) o arquivo parcial. Devolve o tamanho total informado, se houver."""
+    ja_baixado = parcial.stat().st_size if parcial.exists() else 0
+    cabecalhos = dict(CABECALHOS)
+    if ja_baixado:
+        cabecalhos["Range"] = f"bytes={ja_baixado}-"
+
+    with requests.get(url, stream=True, timeout=(30, 120), headers=cabecalhos) as resposta:
+        resposta.raise_for_status()
+        if ja_baixado and resposta.status_code == 206:
+            modo = "ab"
+            total = ja_baixado + int(resposta.headers.get("content-length", 0)) or None
+        else:
+            modo = "wb"
+            ja_baixado = 0
+            total = int(resposta.headers.get("content-length", 0)) or None
+
+        with open(parcial, modo) as f:
+            with tqdm(total=total, initial=ja_baixado, unit="B", unit_scale=True, desc=parcial.name) as pbar:
+                for chunk in resposta.iter_content(chunk_size=chunk_size):
+                    f.write(chunk)
+                    pbar.update(len(chunk))
+    return total
+
+
 def download_csv(url: str, destino: Path, chunk_size: int = 8192) -> Path:
+    """Baixa o arquivo para um .part, continua de onde parou se a conexão cair
+    e só renomeia quando o tamanho bate com o do servidor."""
     logger.info(f"Baixando: {url}")
-    response = requests.get(url, stream=True, timeout=60)
-    response.raise_for_status()
-
-    total = int(response.headers.get("content-length", 0))
     parcial = destino.with_name(destino.name + ".part")
+    ultimo_erro = None
 
-    with open(parcial, "wb") as f:
-        with tqdm(total=total, unit="B", unit_scale=True, desc=destino.name) as pbar:
-            for chunk in response.iter_content(chunk_size=chunk_size):
-                f.write(chunk)
-                pbar.update(len(chunk))
+    for tentativa in range(1, TENTATIVAS_DOWNLOAD + 1):
+        try:
+            total = _baixar_uma_vez(url, parcial, chunk_size)
+            tamanho = parcial.stat().st_size
+            if total and tamanho != total:
+                raise IOError(f"Download incompleto de {destino.name}: {tamanho} de {total} bytes")
+            parcial.replace(destino)
+            logger.info(f"Salvo em: {destino}")
+            return destino
+        except (requests.exceptions.RequestException, IOError) as erro:
+            ultimo_erro = erro
+            logger.warning(
+                f"Tentativa {tentativa}/{TENTATIVAS_DOWNLOAD} falhou para {destino.name}: {erro}"
+            )
+            if tentativa < TENTATIVAS_DOWNLOAD:
+                time.sleep(ESPERA_ENTRE_TENTATIVAS * tentativa)
 
-    if total and parcial.stat().st_size != total:
-        tamanho = parcial.stat().st_size
+    if parcial.exists():
         parcial.unlink()
-        raise IOError(
-            f"Download incompleto de {destino.name}: {tamanho} de {total} bytes"
-        )
-
-    parcial.replace(destino)
-    logger.info(f"Salvo em: {destino}")
-    return destino
+    raise IOError(f"Não consegui baixar {destino.name}: {ultimo_erro}")
 
 
 def download_todos_csvs(
