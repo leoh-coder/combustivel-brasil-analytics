@@ -151,10 +151,21 @@ Uma versão anterior calculava as médias móveis e a variação de 3 meses incl
 
 Os lags e as médias móveis são calculados por data: se faltar um mês na série, as linhas que dependem dele são descartadas, em vez de usar um mês mais antigo no lugar.
 
-Variação mensal de preço é difícil de prever. Resultado do notebook 04 com os dados reais da ANP (175 meses na modelagem, validação temporal):
+Variação mensal de preço é difícil de prever. Resultado do notebook 04 com os dados reais da ANP (série de 211 meses, 199 usados na modelagem, validação temporal):
 
 | Modelo | MAE | RMSE | R² |
 |---|---|---|---|
+| Random Forest | 0,0144 | 0,0201 | -0,4289 |
+| Gradient Boosting | 0,0167 | 0,0221 | -0,7979 |
+| Naive (última variação) | 0,0130 | 0,0213 | -0,5331 |
+| MM3m (variações) | 0,0140 | 0,0206 | -0,3623 |
+| Regressão Linear | 0,0132 | 0,0186 | -0,3704 |
+
+Nenhum modelo tem R² positivo, e o baseline ingênuo tem o menor MAE. Com essas features, a variação mensal do preço não é previsível. O valor do projeto está no pipeline e na checagem de vazamento, não na previsão.
+
+Falta um mês na série da gasolina: 2020-09. Os arquivos de 2005 e 2014 da ANP vêm zipados com extensão .csv, e o ETL lê o CSV de dentro do ZIP.
+
+---|---|---|---|
 | Random Forest | 0,0158 | 0,0219 | -0,3238 |
 | Gradient Boosting | 0,0165 | 0,0223 | -0,4188 |
 | Naive (última variação) | 0,0140 | 0,0228 | -0,5091 |
