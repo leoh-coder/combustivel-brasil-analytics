@@ -316,3 +316,9 @@ class TestVazamentoEBuracos:
         for retorno in (True, False):
             modelo = treinar_modelo_previsao(df, target_retorno=retorno)
             assert modelo["metricas_cv"]["r2"]["media"] < 0.3
+
+
+def test_poucos_meses_da_erro_claro_em_vez_de_metrica_absurda():
+    df = preparar_features_temporais(criar_serie_temporal(20), lags=6)
+    with pytest.raises(ValueError, match="utilizáveis"):
+        treinar_modelo_previsao(df)

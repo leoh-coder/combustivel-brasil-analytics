@@ -15,6 +15,18 @@ logger = setup_logger("ml")
 warnings.filterwarnings("ignore", category=FutureWarning, module="sklearn")
 
 
+MIN_LINHAS_MODELO = 36
+
+
+def _exigir_linhas(df: pd.DataFrame) -> None:
+    if len(df) < MIN_LINHAS_MODELO:
+        raise ValueError(
+            f"Só {len(df)} meses utilizáveis para treinar (mínimo {MIN_LINHAS_MODELO}). "
+            "Provavelmente faltam arquivos da ANP: rode scripts/atualizar_dados.py e "
+            "confira a lista de meses que faltam."
+        )
+
+
 def _completar_meses(df: pd.DataFrame) -> pd.DataFrame:
     """Insere linhas vazias nos meses que não existem na série.
 
@@ -84,6 +96,7 @@ def treinar_modelo_previsao(
     else:
         y = df[coluna_preco]
 
+    _exigir_linhas(df)
     X = df[feature_cols]
 
     if modelo_tipo == "gradient_boosting":
@@ -165,6 +178,7 @@ def treinar_baselines(
         naive_series = df["lag_1"]
         mm3_series = df["media_movel_3m"]
 
+    _exigir_linhas(df)
     X = df[feature_cols]
     tscv = TimeSeriesSplit(n_splits=n_splits)
     resultados = []
