@@ -25,7 +25,7 @@ O artefato processado atual consolida **20.484.968 registros** (2004–2025), e 
 - **Python 3.13** · pandas · DuckDB · PyArrow
 - **Machine Learning:** scikit-learn (Random Forest, Gradient Boosting, KMeans) · statsmodels (Holt-Winters)
 - **Dashboard:** Streamlit · Plotly
-- **Testes:** pytest — 71 testes automatizados
+- **Testes:** pytest — 74 testes automatizados
 - **Dados:** ANP · Banco Central do Brasil · EIA (U.S. Energy Information Administration)
 
 ---
@@ -56,7 +56,7 @@ Combustivel Brasil Analytics/
 │   ├── 03_eda.ipynb
 │   ├── 04_modelagem_ml.ipynb
 │   └── 05_correlacao.ipynb
-├── tests/                # 71 testes automatizados (ETL, ML, Scraping)
+├── tests/                # 74 testes automatizados (ETL, ML, Scraping)
 └── requirements.txt      # Dependências com versões fixas
 ```
 
