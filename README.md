@@ -151,7 +151,19 @@ Uma versão anterior calculava as médias móveis e a variação de 3 meses incl
 
 Os lags e as médias móveis são calculados por data: se faltar um mês na série, as linhas que dependem dele são descartadas, em vez de usar um mês mais antigo no lugar.
 
-Variação mensal de preço é difícil de prever. Sem esse vazamento, o esperado é R² perto de zero ou negativo, e os modelos são comparados com um baseline ingênuo (repetir a última variação). Para ver as métricas do Random Forest e do Gradient Boosting com os dados da ANP, rode o notebook 04 depois do ETL.
+Variação mensal de preço é difícil de prever. Resultado do notebook 04 com os dados reais da ANP (175 meses na modelagem, validação temporal):
+
+| Modelo | MAE | RMSE | R² |
+|---|---|---|---|
+| Random Forest | 0,0158 | 0,0219 | -0,3238 |
+| Gradient Boosting | 0,0165 | 0,0223 | -0,4188 |
+| Naive (última variação) | 0,0140 | 0,0228 | -0,5091 |
+| MM3m (variações) | 0,0152 | 0,0222 | -0,3553 |
+| Regressão Linear | 0,0169 | 0,0241 | -0,7604 |
+
+Nenhum modelo tem R² positivo. O Random Forest e o Gradient Boosting não ganham do baseline ingênuo no MAE, então com essas features a variação mensal do preço não é previsível. O resultado é esse mesmo, e o valor do projeto está no pipeline e na checagem de vazamento, não na previsão.
+
+A série tem 13 meses faltando (2005-01 a 2005-06, 2014-01 a 2014-06 e 2020-09). Os arquivos do 1º semestre de 2005 e de 2014 foram baixados, mas o ETL não conseguiu ler.
 
 ---
 
