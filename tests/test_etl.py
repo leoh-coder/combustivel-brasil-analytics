@@ -147,3 +147,33 @@ class TestPipelineDeduplicacaoGlobal:
             assert duplicatas == 0
         finally:
             shutil.rmtree(base, ignore_errors=True)
+
+
+class TestLerCsvZipado:
+    """Arquivos de 2005 e 2014 da ANP vêm como ZIP com extensão .csv."""
+
+    CONTEUDO = "Produto;Preco\nGASOLINA;5,50\nETANOL;3,90\n"
+
+    def test_le_csv_normal(self, tmp_path):
+        from src.etl import _ler_csv
+        arq = tmp_path / "normal.csv"
+        arq.write_text(self.CONTEUDO, encoding="utf-8")
+        assert len(_ler_csv(arq)) == 2
+
+    def test_le_zip_com_extensao_csv(self, tmp_path):
+        import zipfile
+        from src.etl import _ler_csv
+        arq = tmp_path / "antigo.csv"
+        with zipfile.ZipFile(arq, "w") as z:
+            z.writestr("interno.csv", self.CONTEUDO.encode("latin-1"))
+        df = _ler_csv(arq)
+        assert list(df.columns) == ["Produto", "Preco"]
+        assert len(df) == 2
+
+    def test_zip_sem_csv_retorna_none(self, tmp_path):
+        import zipfile
+        from src.etl import _ler_csv
+        arq = tmp_path / "vazio.csv"
+        with zipfile.ZipFile(arq, "w") as z:
+            z.writestr("leia-me.txt", "nada")
+        assert _ler_csv(arq) is None
