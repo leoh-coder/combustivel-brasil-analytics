@@ -16,6 +16,7 @@ warnings.filterwarnings("ignore", category=FutureWarning, module="sklearn")
 
 
 MIN_LINHAS_MODELO = 36
+COLUNAS_EXTERNAS = ["dolar_venda", "preco_brent_usd"]
 
 
 def _exigir_linhas(df: pd.DataFrame) -> None:
@@ -64,11 +65,23 @@ def preparar_features_temporais(
     df["variacao_pct"] = df[coluna_preco].pct_change(fill_method=None)
     df["variacao_pct_3m"] = preco_anterior.pct_change(3, fill_method=None)
 
+    for col in COLUNAS_EXTERNAS:
+        if col in df.columns:
+            df[f"{col}_anterior"] = df[col].shift(1)
+
     df["mes_sin"] = np.sin(2 * np.pi * df["mes"] / 12)
     df["mes_cos"] = np.cos(2 * np.pi * df["mes"] / 12)
 
     df = df.dropna()
     return df
+
+
+def _colunas_features(df: pd.DataFrame) -> list:
+    prefixos = ("lag_", "media_movel_", "variacao_pct", "mes_")
+    colunas = [c for c in df.columns if c.startswith(prefixos) and c != "variacao_pct"]
+    # dólar e Brent só entram com o valor do mês anterior; o do próprio mês seria vazamento
+    externas = [f"{c}_anterior" for c in COLUNAS_EXTERNAS]
+    return colunas + [c for c in externas if c in df.columns]
 
 
 def treinar_modelo_previsao(
@@ -81,16 +94,7 @@ def treinar_modelo_previsao(
 
     logger.info(f"Treinando modelo de previsão ({modelo_tipo})...")
 
-    feature_cols = [
-        c for c in df.columns
-        if c.startswith(("lag_", "media_movel_", "variacao_pct", "mes_"))
-    ]
-    if "dolar_venda" in df.columns:
-        feature_cols.append("dolar_venda")
-    if "preco_brent_usd" in df.columns:
-        feature_cols.append("preco_brent_usd")
-
-    feature_cols = [c for c in feature_cols if c != "variacao_pct"]
+    feature_cols = _colunas_features(df)
     if target_retorno and "variacao_pct" in df.columns:
         y = df["variacao_pct"]
     else:
@@ -155,16 +159,7 @@ def treinar_baselines(
     n_splits: int = 5,
     target_retorno: bool = True,
 ) -> list:
-    feature_cols = [
-        c for c in df.columns
-        if c.startswith(("lag_", "media_movel_", "variacao_pct", "mes_"))
-    ]
-    if "dolar_venda" in df.columns:
-        feature_cols.append("dolar_venda")
-    if "preco_brent_usd" in df.columns:
-        feature_cols.append("preco_brent_usd")
-
-    feature_cols = [c for c in feature_cols if c != "variacao_pct"]
+    feature_cols = _colunas_features(df)
     if target_retorno and "variacao_pct" in df.columns:
         y = df["variacao_pct"]
         # variações dos meses anteriores, calculadas a partir dos lags (que respeitam as datas)
@@ -508,9 +503,10 @@ def prever_proximo_periodo(
         nova_linha["mes_sin"] = np.sin(2 * np.pi * proximo_mes / 12)
         nova_linha["mes_cos"] = np.cos(2 * np.pi * proximo_mes / 12)
 
-        for col in ["dolar_venda", "preco_brent_usd"]:
-            if col in feature_cols:
-                nova_linha[col] = df[col].iloc[-1]
+        # sem previsão de dólar e Brent, repete o último valor conhecido
+        for col in COLUNAS_EXTERNAS:
+            if f"{col}_anterior" in feature_cols:
+                nova_linha[col] = nova_linha[f"{col}_anterior"] = df[col].iloc[-1]
 
         X_pred = pd.DataFrame([nova_linha])[feature_cols]
         predicao = modelo.predict(X_pred)[0]

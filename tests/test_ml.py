@@ -28,6 +28,14 @@ def criar_serie_temporal(n_meses=60):
     })
 
 
+def criar_serie_com_externos(n_meses=60):
+    rng = np.random.default_rng(1)
+    return criar_serie_temporal(n_meses).assign(
+        dolar_venda=5 + rng.normal(0, 0.2, n_meses),
+        preco_brent_usd=80 + rng.normal(0, 5, n_meses),
+    )
+
+
 def criar_serie_sazonal(n_meses=60):
     datas = pd.date_range("2009-01-01", periods=n_meses, freq="MS")
     tendencia = np.linspace(5.0, 7.0, n_meses)
@@ -303,6 +311,32 @@ class TestVazamentoEBuracos:
         for retorno in (True, False):
             modelo = treinar_modelo_previsao(df, target_retorno=retorno)
             assert "variacao_pct" not in modelo["features"]
+
+    def test_dolar_e_brent_do_mes_nao_mudam_as_features(self):
+        df = criar_serie_com_externos(80)
+        alterado = df.copy()
+        alterado.loc[alterado.index[-1], ["dolar_venda", "preco_brent_usd"]] = [99.0, 999.0]
+
+        original = preparar_features_temporais(df)
+        mudado = preparar_features_temporais(alterado)
+        features = treinar_modelo_previsao(original, n_splits=3)["features"]
+
+        assert {"dolar_venda_anterior", "preco_brent_usd_anterior"} <= set(features)
+        assert not {"dolar_venda", "preco_brent_usd"} & set(features)
+        pd.testing.assert_frame_equal(original[features], mudado[features])
+
+    def test_dolar_defasado_e_o_do_mes_anterior(self):
+        df = criar_serie_com_externos(60)
+        resultado = preparar_features_temporais(df)
+        esperado = df["dolar_venda"].shift(1).loc[resultado.index]
+        assert resultado["dolar_venda_anterior"].tolist() == esperado.tolist()
+
+    def test_previsao_parte_do_ultimo_dolar_conhecido(self):
+        df = criar_serie_com_externos(60)
+        features = preparar_features_temporais(df)
+        modelo = treinar_modelo_previsao(features, n_splits=3)
+        previsoes = prever_proximo_periodo(modelo, features, meses_futuro=3)
+        assert (previsoes["dolar_venda_anterior"] == df["dolar_venda"].iloc[-1]).all()
 
     def test_passeio_aleatorio_nao_tem_r2_alto(self):
         rng = np.random.default_rng(7)
