@@ -2,7 +2,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from src.backtest import prever_origens, resumir_backtest, rodar_backtest
+from src.backtest import _prever_holt_winters, prever_origens, resumir_backtest, rodar_backtest
+from src.ml import projetar_com_faixa
 
 
 def criar_df(precos):
@@ -25,6 +26,24 @@ def test_cada_horizonte_avalia_os_mesmos_36_meses(passeio, previsoes_passeio):
     esperado = list(pd.date_range("2008-01-01", periods=130, freq="MS")[-36:])
     for _, grupo in previsoes_passeio.groupby("horizonte"):
         assert grupo["data"].tolist() == esperado
+
+
+def test_cada_horizonte_usa_a_previsao_do_mes_certo(passeio, previsoes_passeio):
+    origem = pd.Timestamp("2017-01-01")
+    corte = passeio[pd.to_datetime(dict(year=passeio["ano"], month=passeio["mes"], day=1)) <= origem]
+    projecao = projetar_com_faixa(corte, meses_futuro=6)
+    serie = pd.Series(corte["preco_medio"].values, index=pd.date_range("2008-01-01", origem, freq="MS"))
+    holt_winters = _prever_holt_winters(serie, 6)
+
+    linhas = previsoes_passeio[previsoes_passeio["origem"] == origem].set_index("horizonte")
+    assert list(linhas.index) == [1, 3, 6]
+    for h in (1, 3, 6):
+        esperado = projecao.iloc[h - 1]
+        assert linhas.loc[h, "data"] == esperado["data"]
+        assert linhas.loc[h, "projecao"] == pytest.approx(esperado["preco_medio"])
+        for faixa in ("inf_80", "sup_80", "inf_95", "sup_95"):
+            assert linhas.loc[h, faixa] == pytest.approx(esperado[faixa])
+        assert linhas.loc[h, "holt_winters"] == pytest.approx(holt_winters.iloc[h - 1])
 
 
 def test_passeio_aleatorio_nao_da_vantagem_grande_ao_modelo(previsoes_passeio):

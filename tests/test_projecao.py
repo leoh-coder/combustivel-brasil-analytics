@@ -34,6 +34,19 @@ class TestProjecaoComFaixa:
         p = projetar_com_faixa(criar_passeio(120), meses_futuro=3)
         assert p["data"].tolist() == list(pd.date_range("2020-01-01", periods=3, freq="MS"))
 
+    def test_largura_da_faixa_bate_com_o_nivel(self):
+        # num passeio com desvio de 2% ao mês, 80% e 95% ficam a 1,28 e 1,96 desvios
+        p = projetar_com_faixa(criar_passeio(400), meses_futuro=1).iloc[0]
+        for nivel, z in [(80, 1.28), (95, 1.96)]:
+            desvio = np.log(p[f"sup_{nivel}"] / p[f"inf_{nivel}"]) / (2 * z)
+            assert desvio == pytest.approx(0.02, rel=0.15)
+
+    def test_primeira_variacao_parte_do_ultimo_preco(self):
+        df = criar_passeio()
+        p = projetar_com_faixa(df)
+        ultimo = df["preco_medio"].iloc[-1]
+        assert p["variacao_prevista"].iloc[0] == pytest.approx(p["preco_medio"].iloc[0] / ultimo - 1)
+
     def test_aceita_mes_faltando(self):
         df = criar_passeio().drop(index=60)
         assert projetar_com_faixa(df)["preco_medio"].notna().all()
