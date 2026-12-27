@@ -38,7 +38,7 @@ Thumbs.db
 # Streamlit
 .streamlit/secrets.toml
 
-# Claude Code (arquivos internos da IDE)
+# arquivos internos da IDE
 .claude/
 
 # Backups e zips temporários
