@@ -8,12 +8,15 @@ import streamlit as st
 from dashboard.components.charts import card_metrica, grafico_previsao
 from dashboard.components.filters import filtro_combustivel
 from src.eda import plot_contrafactual, plot_holt_winters_vs_real, plot_previsto_vs_real
+from src.inflacao import CAMINHO_IPCA, calcular_preco_real
 from src.ml import (
+    MAX_MESES_PROJECAO,
     analise_contrafactual_holt_winters,
     comparar_modelos,
     preparar_features_temporais,
     prever_holt_winters,
     prever_proximo_periodo,
+    projetar_com_faixa,
     treinar_holt_winters,
     treinar_modelo_previsao,
 )
@@ -22,8 +25,8 @@ from src.utils import construir_coluna_data
 
 st.header("🔮 Previsão de Preço")
 st.markdown(
-    "Compare modelos, valide o desempenho recente e projete o preço médio "
-    "com base no histórico mensal da ANP."
+    "Compare modelos, veja o desempenho recente e uma projeção de curto prazo do preço médio, "
+    "com margem de erro, a partir do histórico mensal da ANP."
 )
 
 st.info(
@@ -37,7 +40,7 @@ with st.expander("ℹ️ Como ler esta página"):
         """
 - **Comparativo de Modelos**: benchmark técnico dos modelos na validação temporal.
 - **Previsto vs Real**: desempenho recente do modelo selecionado fora da amostra.
-- **Projeção dos Próximos Meses**: estimativa futura para o produto escolhido.
+- **Projeção dos Próximos Meses**: estimativa de até 6 meses, com faixas de 80% e 95%.
 - **Contrafactual**: cenário hipotético sem os choques de 2020+, treinado até 2019.
 
 **Resumo:** cada bloco responde uma pergunta diferente.  
@@ -57,11 +60,15 @@ def carregar_dados():
     return pd.read_parquet(DATA_DIR / "agg_mensal_nacional.parquet")
 
 
+@st.cache_data
+def carregar_ipca():
+    return pd.read_parquet(CAMINHO_IPCA) if CAMINHO_IPCA.exists() else None
+
+
 @st.cache_data(show_spinner="Calculando análise contrafactual...")
-def carregar_contrafactual(produto: str) -> dict:
-    df = pd.read_parquet(DATA_DIR / "agg_mensal_nacional.parquet")
-    df_produto = df[df["produto_padronizado"] == produto].copy()
-    return analise_contrafactual_holt_winters(df_produto, ano_corte=2019)
+def carregar_contrafactual(df_produto_json: str) -> dict:
+    df = pd.read_json(StringIO(df_produto_json), orient="split")
+    return analise_contrafactual_holt_winters(df, ano_corte=2019)
 
 
 @st.cache_data(show_spinner="Comparando modelos...")
@@ -95,7 +102,7 @@ with col1:
 
 with col2:
     modelo_tipo = st.selectbox(
-        "Modelo",
+        "Modelo para comparar",
         ["holt_winters", "random_forest", "gradient_boosting"],
         format_func=lambda x: {
             "holt_winters": "Holt-Winters (Exp. Smoothing)",
@@ -106,15 +113,24 @@ with col2:
     )
 
 with col3:
-    meses_futuro = st.slider("Meses de previsão", 1, 12, 6, key="prev_meses")
+    meses_futuro = st.slider("Meses de projeção", 1, MAX_MESES_PROJECAO, 3, key="prev_meses")
 
+df_ipca = carregar_ipca()
+tipo_preco = st.radio(
+    "Preço",
+    ["Preço nominal", "Preço real (descontando inflação)"],
+    horizontal=True,
+    disabled=df_ipca is None,
+    key="prev_tipo_preco",
+)
+preco_real = tipo_preco != "Preço nominal"
 
-if modelo_tipo == "holt_winters":
-    st.caption("✅ Holt-Winters é a referência principal para projeção futura em preço.")
-else:
+if df_ipca is None:
+    st.caption("Preço real indisponível: rode scripts/atualizar_dados.py para baixar o IPCA.")
+elif preco_real:
     st.caption(
-        "ℹ️ Modelo em variação mensal. Para leitura principal em R$/litro, "
-        "use Holt-Winters como referência."
+        f"Preços corrigidos pelo IPCA, em reais de {df_ipca['data'].max().strftime('%m/%Y')}. "
+        "Todos os blocos abaixo usam o preço corrigido."
     )
 
 
@@ -125,12 +141,26 @@ df_produto = (
     .reset_index(drop=True)
 )
 
+if preco_real:
+    df_produto = calcular_preco_real(df_produto, df_ipca).dropna(subset=["preco_real"])
+    df_produto["preco_medio"] = df_produto.pop("preco_real")
+    df_produto = df_produto.drop(columns="preco_mediano").reset_index(drop=True)
+
 if len(df_produto) < 24:
     st.warning("Dados insuficientes para treinar o modelo (mínimo: 24 meses).")
     st.stop()
 
 
-modelo_path = MODELS_DIR / f"{produto.replace(' ', '_')}_{modelo_tipo}.joblib"
+sufixo = "_real" if preco_real else ""
+modelo_path = MODELS_DIR / f"{produto.replace(' ', '_')}_{modelo_tipo}{sufixo}.joblib"
+
+# modelo salvo antes da última atualização dos dados projetaria a partir do mês errado
+dados_em = (DATA_DIR / "agg_mensal_nacional.parquet").stat().st_mtime
+if preco_real:
+    dados_em = max(dados_em, CAMINHO_IPCA.stat().st_mtime)
+if modelo_path.exists() and modelo_path.stat().st_mtime < dados_em:
+    modelo_path.unlink()
+
 resultado = None
 df_features = None
 
@@ -224,7 +254,7 @@ if not df_hw_row.empty:
     )
 
     st.info(
-        f"🌊 **Holt-Winters** é a referência principal para projeção em preço. "
+        f"🌊 **Holt-Winters** trabalha em preço. "
         f"Na validação, teve MAE de **R\\$ {hw_mae:.2f}/litro** e R² de **{hw_r2:.4f}**."
         f"{hw_r2_nota}"
     )
@@ -318,22 +348,39 @@ else:
 
 st.subheader("3) Projeção dos Próximos Meses")
 
-if modelo_tipo == "holt_winters":
-    st.caption("Leitura principal de projeção futura em preço absoluto (R$/litro).")
-else:
-    st.caption(
-        "Projeção derivada do modelo selecionado. Para leitura principal em preço absoluto, "
-        "a referência recomendada é Holt-Winters."
-    )
+st.caption(
+    "Linha central e faixas de 80% e 95% (ETS com tendência amortecida). "
+    f"A linha cinza é o {_nomes_modelo[modelo_tipo]}, só para comparar. "
+    "O gráfico mostra os últimos 36 meses."
+)
 
-fig = grafico_previsao(df_historico, previsoes)
+try:
+    projecao = projetar_com_faixa(df_produto, meses_futuro=meses_futuro)
+except ValueError as e:
+    st.warning(str(e))
+    st.stop()
+
+fig = grafico_previsao(
+    df_historico.tail(36), projecao, previsoes, nome_comparacao=_nomes_modelo[modelo_tipo]
+)
 st.plotly_chart(fig, width="stretch")
 
+st.warning(
+    "**Limitações.** Esta projeção usa só o histórico de preços. Ela não captura política, "
+    "guerra nem decisões da Petrobras. Serve para ver a tendência de curto prazo, com margem "
+    "de erro, e o valor observado pode ficar fora da faixa. No teste com a gasolina (2023 a 2025), "
+    "repetir o último preço errou menos do que a linha central."
+)
 
-st.subheader("Previsões Detalhadas")
 
-tabela_prev = previsoes[["data", "preco_medio", "variacao_prevista"]].copy()
-tabela_prev.columns = ["Data", "Preço Previsto (R$)", "Variação (%)"]
+st.subheader("Projeção Detalhada")
+
+tabela_prev = projecao[["data", "preco_medio", "variacao_prevista"]].copy()
+tabela_prev.columns = ["Data", "Preço Projetado (R$)", "Variação (%)"]
+for nivel in (80, 95):
+    tabela_prev[f"Faixa de {nivel}% (R$)"] = [
+        f"{inf:.2f} a {sup:.2f}" for inf, sup in zip(projecao[f"inf_{nivel}"], projecao[f"sup_{nivel}"])
+    ]
 
 _MESES_PT = {
     1: "Janeiro",
@@ -351,7 +398,7 @@ _MESES_PT = {
 }
 
 tabela_prev["Data"] = tabela_prev["Data"].apply(lambda d: f"{_MESES_PT[d.month]} {d.year}")
-tabela_prev["Preço Previsto (R$)"] = tabela_prev["Preço Previsto (R$)"].round(2)
+tabela_prev["Preço Projetado (R$)"] = tabela_prev["Preço Projetado (R$)"].round(2)
 tabela_prev["Variação (%)"] = (tabela_prev["Variação (%)"] * 100).round(2).astype(str) + "%"
 
 st.dataframe(tabela_prev, width="stretch", hide_index=True)
@@ -370,7 +417,7 @@ st.caption(
 )
 
 try:
-    resultado_cf = carregar_contrafactual(produto)
+    resultado_cf = carregar_contrafactual(df_produto.to_json(orient="split", date_format="iso"))
     fig_cf = plot_contrafactual(resultado_cf["df_contrafactual"], ano_corte=2019)
     st.plotly_chart(fig_cf, width="stretch")
 
@@ -401,6 +448,5 @@ st.caption(
     "**Holt-Winters:** trend=add, seasonal=add, seasonal_periods=12"
 )
 st.caption(
-    "**RF/GB:** lags (1–6), médias móveis (3m/6m), sazonalidade, "
-    "câmbio USD/BRL e preço do Brent"
+    "**RF/GB:** lags (1–6), médias móveis (3m/6m) e sazonalidade"
 )
