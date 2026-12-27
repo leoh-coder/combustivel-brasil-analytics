@@ -351,6 +351,55 @@ def prever_holt_winters(
     return resultado
 
 
+MAX_MESES_PROJECAO = 6
+
+
+def _serie_mensal_com_buracos(df: pd.DataFrame, coluna_preco: str) -> pd.Series:
+    df = df.dropna(subset=[coluna_preco]).sort_values(["ano", "mes"])
+    serie = pd.Series(df[coluna_preco].values, index=construir_coluna_data(df).values)
+    return serie.reindex(pd.date_range(serie.index.min(), serie.index.max(), freq="MS"))
+
+
+def _projetar_serie(serie: pd.Series, meses: int) -> pd.DataFrame:
+    # ETS com tendência amortecida no log do preço: o log mantém a faixa positiva
+    # e o modelo já devolve o intervalo, que abre conforme o horizonte aumenta.
+    from statsmodels.tsa.exponential_smoothing.ets import ETSModel
+
+    log_preco = np.log(serie.interpolate(method="linear").asfreq("MS"))
+    ajuste = ETSModel(log_preco, error="add", trend="add", damped_trend=True).fit(disp=False)
+    previsao = ajuste.get_prediction(start=len(serie), end=len(serie) + meses - 1)
+    faixa_80 = previsao.summary_frame(alpha=0.20)
+    faixa_95 = previsao.summary_frame(alpha=0.05)
+    return np.exp(pd.DataFrame({
+        "preco_medio": faixa_80["mean"],
+        "inf_80": faixa_80["pi_lower"],
+        "sup_80": faixa_80["pi_upper"],
+        "inf_95": faixa_95["pi_lower"],
+        "sup_95": faixa_95["pi_upper"],
+    }))
+
+
+def projetar_com_faixa(
+    df: pd.DataFrame,
+    coluna_preco: str = "preco_medio",
+    meses_futuro: int = 3,
+) -> pd.DataFrame:
+    """Projeção central e faixas de 80% e 95%, para no máximo 6 meses."""
+    if not 1 <= meses_futuro <= MAX_MESES_PROJECAO:
+        raise ValueError(f"A projeção vai de 1 a {MAX_MESES_PROJECAO} meses.")
+
+    serie = _serie_mensal_com_buracos(df, coluna_preco)
+    if len(serie) < MIN_LINHAS_MODELO:
+        raise ValueError(
+            f"Série com {len(serie)} meses; a projeção precisa de pelo menos {MIN_LINHAS_MODELO}."
+        )
+
+    resultado = _projetar_serie(serie, meses_futuro)
+    anterior = resultado["preco_medio"].shift(1).fillna(serie.iloc[-1])
+    resultado["variacao_prevista"] = resultado["preco_medio"] / anterior - 1
+    return resultado.rename_axis("data").reset_index()
+
+
 def comparar_modelos(
     df: pd.DataFrame,
     coluna_preco: str = "preco_medio",
