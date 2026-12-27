@@ -1,5 +1,4 @@
 from pathlib import Path
-from io import StringIO
 
 import joblib
 import pandas as pd
@@ -72,14 +71,12 @@ def carregar_ipca(versao: float):
 
 
 @st.cache_data(show_spinner="Calculando análise contrafactual...")
-def carregar_contrafactual(df_produto_json: str) -> dict:
-    df = pd.read_json(StringIO(df_produto_json), orient="split")
+def carregar_contrafactual(df: pd.DataFrame) -> dict:
     return analise_contrafactual_holt_winters(df, ano_corte=2019)
 
 
 @st.cache_data(show_spinner="Comparando modelos...")
-def calcular_comparacao(df_produto_json: str) -> pd.DataFrame:
-    df = pd.read_json(StringIO(df_produto_json), orient="split")
+def calcular_comparacao(df: pd.DataFrame) -> pd.DataFrame:
     df_feat = preparar_features_temporais(
         df,
         coluna_preco="preco_medio",
@@ -239,8 +236,7 @@ st.caption(
     "não define sozinho qual cenário futuro deve ser lido como principal."
 )
 
-df_produto_json = df_produto.to_json(orient="split", date_format="iso", double_precision=15)
-df_cmp = calcular_comparacao(df_produto_json)
+df_cmp = calcular_comparacao(df_produto)
 
 df_ml = df_cmp[df_cmp["Escala"] == "Variação %"]
 if not df_ml.empty:
@@ -424,7 +420,7 @@ st.caption(
 )
 
 try:
-    resultado_cf = carregar_contrafactual(df_produto_json)
+    resultado_cf = carregar_contrafactual(df_produto)
     fig_cf = plot_contrafactual(resultado_cf["df_contrafactual"], ano_corte=2019)
     st.plotly_chart(fig_cf, width="stretch")
 
