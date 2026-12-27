@@ -116,6 +116,7 @@ def grafico_previsao(
             x=pd.concat([df_previsao["data"], df_previsao["data"][::-1]]),
             y=pd.concat([df_previsao[f"sup_{nivel}"], df_previsao[f"inf_{nivel}"][::-1]]),
             name=f"Faixa de {nivel}%",
+            mode="lines",
             fill="toself",
             fillcolor=f"rgba(255, 127, 14, {opacidade})",
             line=dict(width=0),
