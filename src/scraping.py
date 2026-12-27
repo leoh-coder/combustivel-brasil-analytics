@@ -118,9 +118,11 @@ def _obter_brent_fred() -> pd.DataFrame:
 
 
 def _salvar_se_completo(df: pd.DataFrame, caminho: Path, nome: str) -> None:
-    # a cotação é baixada ano a ano: se um ano falhar, vem menos linha do que já temos
-    linhas_atuais = len(pd.read_parquet(caminho)) if caminho.exists() else 0
-    if df.empty or len(df) < linhas_atuais:
+    # a cotação é baixada ano a ano: se um ano falhar, ele some do resultado
+    anos_atuais = set()
+    if caminho.exists():
+        anos_atuais = set(pd.to_datetime(pd.read_parquet(caminho)["data"]).dt.year)
+    if df.empty or not anos_atuais <= set(df["data"].dt.year):
         logger.warning(f"{nome} não foi atualizado; fica valendo o arquivo anterior, se existir.")
         return
     df.to_parquet(caminho, index=False)
