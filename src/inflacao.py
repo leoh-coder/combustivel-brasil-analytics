@@ -31,7 +31,7 @@ def obter_ipca() -> pd.DataFrame:
 def salvar_ipca() -> None:
     df = obter_ipca()
     if df.empty:
-        logger.warning("IPCA não foi salvo; o preço real fica indisponível.")
+        logger.warning("IPCA não foi atualizado; fica valendo o arquivo anterior, se existir.")
         return
     df.to_parquet(CAMINHO_IPCA, index=False)
     logger.info(f"IPCA salvo: {CAMINHO_IPCA}")

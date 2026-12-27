@@ -28,15 +28,12 @@ NOTEBOOK = Path(__file__).parent.parent / "notebooks" / "04_modelagem_ml.ipynb"
 
 
 def baixar_externos() -> None:
-    """Dólar e IPCA (Banco Central) e Brent (EIA, com FRED de reserva), se ainda não existirem."""
-    from src.inflacao import CAMINHO_IPCA, salvar_ipca
+    """IPCA (sempre atualizado), e dólar e Brent (EIA, com FRED de reserva) se ainda não existirem."""
+    from src.inflacao import salvar_ipca
     from src.scraping import salvar_dados_externos
 
     DATA_EXTERNAL.mkdir(parents=True, exist_ok=True)
-    if CAMINHO_IPCA.exists():
-        logger.info("IPCA já existe em data/external; pulando.")
-    else:
-        salvar_ipca()
+    salvar_ipca()
 
     esperados = [DATA_EXTERNAL / "cotacao_dolar.parquet", DATA_EXTERNAL / "preco_brent.parquet"]
     if all(p.exists() for p in esperados):
