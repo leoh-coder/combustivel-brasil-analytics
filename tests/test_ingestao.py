@@ -117,6 +117,46 @@ class TestDownload:
         assert mock_baixa.call_args[0][0] == "http://x/2.csv"
 
 
+class TestTamanhoRemoto:
+    @patch("src.ingestao.requests.get")
+    def test_le_o_total_no_content_range(self, mock_get):
+        resposta = RespostaFalsa(b"a", status=206)
+        resposta.headers["content-range"] = "bytes 0-0/8176445"
+        mock_get.return_value = resposta
+        assert ingestao.tamanho_remoto("http://x/ca.zip") == 8176445
+        assert mock_get.call_args.kwargs["headers"]["Range"] == "bytes=0-0"
+
+    @patch("src.ingestao.requests.get")
+    def test_total_desconhecido_vira_none(self, mock_get):
+        resposta = RespostaFalsa(b"a", status=206)
+        resposta.headers["content-range"] = "bytes 0-0/*"
+        mock_get.return_value = resposta
+        assert ingestao.tamanho_remoto("http://x/ca.zip") is None
+
+
+PAGINA_ANP = """
+<a href="https://anp/shpc/dsas/ca/ca-2021-02.csv">2º semestre de 2021</a>
+<a href="https://anp/shpc/dsas/ca/precos-semestrais-ca.zip">1º semestre de 2022</a>
+<a href="https://anp/shpc/dsas/ca/ca-2023-02.zip">2° semestre de 2023</a>
+<a href="https://anp/shpc/dsas/glp/glp-2021-02.csv">2º semestre de 2021</a>
+<a href="https://anp/shpc/dsas/glp/glp-2022-01.csv">1º semestre de 2022</a>
+<a href="https://anp/shpc/dsas/glp/glp-2023-02.csv">2º semestre de 2023</a>
+<a href="https://anp/shpc/dsan/2023/precos-glp-01.csv">Janeiro de 2023</a>
+"""
+
+
+class TestLinks:
+    @patch("src.ingestao.requests.get")
+    def test_escolhe_o_automotivo_e_nao_o_glp(self, mock_get):
+        mock_get.return_value = MagicMock(text=PAGINA_ANP)
+        selecionados, ignorados = ingestao.filtrar_links_csv(ingestao.descobrir_links_csv())
+        assert [link["url"].split("/")[-1] for link in selecionados] == [
+            "ca-2021-02.csv", "precos-semestrais-ca.zip", "ca-2023-02.zip",
+        ]
+        assert selecionados[2]["nome"] == "2º semestre de 2023"
+        assert len(ignorados) == 4
+
+
 class TestCobertura:
     def test_serie_completa(self):
         df = pd.DataFrame({"ano": [2020, 2020, 2020], "mes": [1, 2, 3]})

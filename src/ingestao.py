@@ -26,6 +26,9 @@ ANP_BASE_URL = (
     "dados-abertos/serie-historica-de-precos-de-combustiveis"
 )
 
+PASTA_AUTOMOTIVOS = "/dsas/ca/"
+CABECALHOS = {"User-Agent": "Mozilla/5.0 (combustivel-brasil-analytics)"}
+
 
 def descobrir_links_csv(url: str = ANP_BASE_URL) -> list:
     logger.info("Buscando links de CSV na página da ANP...")
@@ -37,8 +40,10 @@ def descobrir_links_csv(url: str = ANP_BASE_URL) -> list:
 
     for a_tag in soup.find_all("a", href=True):
         href = a_tag["href"]
-        if href.endswith(".csv") or "csv" in href.lower():
+        # a partir de 2022 a ANP publica os combustíveis automotivos em ZIP
+        if "csv" in href.lower() or href.lower().endswith(".zip"):
             nome = a_tag.get_text(strip=True) or href.split("/")[-1]
+            nome = nome.replace("°", "º")
             semestre_match = re.search(r"(\d{4})", nome) or re.search(
                 r"(\d{4})", href
             )
@@ -78,6 +83,10 @@ def filtrar_links_csv(
         if apenas_semestrais and not eh_semestre:
             ignorados.append(link)
             continue
+        # o link do GLP tem o mesmo texto do link dos automotivos
+        if apenas_semestrais and PASTA_AUTOMOTIVOS not in href:
+            ignorados.append(link)
+            continue
         if ano is None or ano < ano_min or ano > ano_max:
             ignorados.append(link)
             continue
@@ -92,10 +101,16 @@ def filtrar_links_csv(
 
 def tamanho_remoto(url: str) -> Optional[int]:
     """Tamanho do arquivo no servidor, ou None se o servidor não informar."""
+    # a ANP recusa HEAD (403), então pede só o primeiro byte e lê o total no Content-Range
     try:
-        resposta = requests.head(url, allow_redirects=True, timeout=30)
-        resposta.raise_for_status()
-        total = int(resposta.headers.get("content-length", 0))
+        with requests.get(
+            url, stream=True, timeout=30, headers={**CABECALHOS, "Range": "bytes=0-0"}
+        ) as resposta:
+            resposta.raise_for_status()
+            if resposta.status_code == 206:
+                total = int(resposta.headers.get("content-range", "").rpartition("/")[2])
+            else:
+                total = int(resposta.headers.get("content-length", 0))
         return total or None
     except (requests.exceptions.RequestException, ValueError):
         return None
@@ -116,7 +131,6 @@ def arquivo_completo(destino: Path, url: str) -> bool:
 
 TENTATIVAS_DOWNLOAD = 6
 ESPERA_ENTRE_TENTATIVAS = 5  # segundos, multiplicado pelo número da tentativa
-CABECALHOS = {"User-Agent": "Mozilla/5.0 (combustivel-brasil-analytics)"}
 
 
 def _baixar_uma_vez(url: str, parcial: Path, chunk_size: int) -> Optional[int]:
