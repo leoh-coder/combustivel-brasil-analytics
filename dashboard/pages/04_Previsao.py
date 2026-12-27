@@ -51,17 +51,23 @@ Não compare *Previsto vs Real* e *Contrafactual* como se fossem a mesma anális
 st.markdown("---")
 
 DATA_DIR = Path(__file__).parent.parent.parent / "data" / "processed"
+CAMINHO_DADOS = DATA_DIR / "agg_mensal_nacional.parquet"
 MODELS_DIR = DATA_DIR / "models"
 MODELS_DIR.mkdir(exist_ok=True)
 
 
+def alterado_em(caminho: Path) -> float:
+    return caminho.stat().st_mtime if caminho.exists() else 0.0
+
+
+# a data do arquivo entra como argumento para o cache não devolver dados antigos
 @st.cache_data
-def carregar_dados():
-    return pd.read_parquet(DATA_DIR / "agg_mensal_nacional.parquet")
+def carregar_dados(versao: float):
+    return pd.read_parquet(CAMINHO_DADOS)
 
 
 @st.cache_data
-def carregar_ipca():
+def carregar_ipca(versao: float):
     return pd.read_parquet(CAMINHO_IPCA) if CAMINHO_IPCA.exists() else None
 
 
@@ -89,7 +95,7 @@ def calcular_comparacao(df_produto_json: str) -> pd.DataFrame:
 
 
 try:
-    df_mensal = carregar_dados()
+    df_mensal = carregar_dados(alterado_em(CAMINHO_DADOS))
 except FileNotFoundError:
     st.error("Dados não encontrados. Execute o pipeline ETL primeiro.")
     st.stop()
@@ -115,7 +121,7 @@ with col2:
 with col3:
     meses_futuro = st.slider("Meses de projeção", 1, MAX_MESES_PROJECAO, 3, key="prev_meses")
 
-df_ipca = carregar_ipca()
+df_ipca = carregar_ipca(alterado_em(CAMINHO_IPCA))
 tipo_preco = st.radio(
     "Preço",
     ["Preço nominal", "Preço real (descontando inflação)"],
@@ -155,10 +161,10 @@ sufixo = "_real" if preco_real else ""
 modelo_path = MODELS_DIR / f"{produto.replace(' ', '_')}_{modelo_tipo}{sufixo}.joblib"
 
 # modelo salvo antes da última atualização dos dados projetaria a partir do mês errado
-dados_em = (DATA_DIR / "agg_mensal_nacional.parquet").stat().st_mtime
+dados_em = alterado_em(CAMINHO_DADOS)
 if preco_real:
-    dados_em = max(dados_em, CAMINHO_IPCA.stat().st_mtime)
-if modelo_path.exists() and modelo_path.stat().st_mtime < dados_em:
+    dados_em = max(dados_em, alterado_em(CAMINHO_IPCA))
+if modelo_path.exists() and alterado_em(modelo_path) < dados_em:
     modelo_path.unlink()
 
 resultado = None
@@ -233,7 +239,8 @@ st.caption(
     "não define sozinho qual cenário futuro deve ser lido como principal."
 )
 
-df_cmp = calcular_comparacao(df_produto.to_json(orient="split", date_format="iso"))
+df_produto_json = df_produto.to_json(orient="split", date_format="iso", double_precision=15)
+df_cmp = calcular_comparacao(df_produto_json)
 
 df_ml = df_cmp[df_cmp["Escala"] == "Variação %"]
 if not df_ml.empty:
@@ -417,7 +424,7 @@ st.caption(
 )
 
 try:
-    resultado_cf = carregar_contrafactual(df_produto.to_json(orient="split", date_format="iso"))
+    resultado_cf = carregar_contrafactual(df_produto_json)
     fig_cf = plot_contrafactual(resultado_cf["df_contrafactual"], ano_corte=2019)
     st.plotly_chart(fig_cf, width="stretch")
 
