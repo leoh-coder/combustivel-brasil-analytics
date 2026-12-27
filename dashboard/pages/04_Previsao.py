@@ -20,7 +20,7 @@ from src.ml import (
     treinar_holt_winters,
     treinar_modelo_previsao,
 )
-from src.utils import construir_coluna_data
+from src.utils import construir_coluna_data, formatar_horario_brasilia
 
 
 st.header("🔮 Previsão de Preço")
@@ -189,7 +189,7 @@ if modelo_tipo == "holt_winters":
     else:
         st.caption(
             "✅ Modelo carregado do disco — treinado em "
-            f"{pd.Timestamp(modelo_path.stat().st_mtime, unit='s').strftime('%d/%m/%Y %H:%M')}"
+            f"{formatar_horario_brasilia(modelo_path.stat().st_mtime)}"
         )
 
     previsoes = prever_holt_winters(resultado, meses_futuro=meses_futuro)
@@ -221,7 +221,7 @@ else:
     else:
         st.caption(
             "✅ Modelo carregado do disco — treinado em "
-            f"{pd.Timestamp(modelo_path.stat().st_mtime, unit='s').strftime('%d/%m/%Y %H:%M')}"
+            f"{formatar_horario_brasilia(modelo_path.stat().st_mtime)}"
         )
 
     previsoes = prever_proximo_periodo(
