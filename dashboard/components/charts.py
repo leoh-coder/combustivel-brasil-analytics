@@ -101,8 +101,26 @@ def grafico_comparativo_pp(df: pd.DataFrame, produto: str) -> go.Figure:
     return fig
 
 
-def grafico_previsao(df_historico: pd.DataFrame, df_previsao: pd.DataFrame) -> go.Figure:
+def grafico_previsao(
+    df_historico: pd.DataFrame,
+    df_previsao: pd.DataFrame,
+    df_comparacao: Optional[pd.DataFrame] = None,
+    nome_comparacao: str = "Comparação",
+) -> go.Figure:
     fig = go.Figure()
+
+    for nivel, opacidade in [(95, 0.15), (80, 0.30)]:
+        if f"inf_{nivel}" not in df_previsao.columns:
+            continue
+        fig.add_trace(go.Scatter(
+            x=pd.concat([df_previsao["data"], df_previsao["data"][::-1]]),
+            y=pd.concat([df_previsao[f"sup_{nivel}"], df_previsao[f"inf_{nivel}"][::-1]]),
+            name=f"Faixa de {nivel}%",
+            fill="toself",
+            fillcolor=f"rgba(255, 127, 14, {opacidade})",
+            line=dict(width=0),
+            hoverinfo="skip",
+        ))
 
     fig.add_trace(go.Scatter(
         x=df_historico["data"],
@@ -115,15 +133,24 @@ def grafico_previsao(df_historico: pd.DataFrame, df_previsao: pd.DataFrame) -> g
     fig.add_trace(go.Scatter(
         x=df_previsao["data"],
         y=df_previsao["preco_medio"],
-        name="Previsão",
+        name="Projeção",
         line=dict(width=2.5, color="#ff7f0e", dash="dash"),
         mode="lines+markers",
         marker=dict(size=8),
-        hovertemplate="<b>Previsão</b><br>%{x|%b %Y}: R$ %{y:.2f}<extra></extra>",
+        hovertemplate="<b>Projeção</b><br>%{x|%b %Y}: R$ %{y:.2f}<extra></extra>",
     ))
 
+    if df_comparacao is not None:
+        fig.add_trace(go.Scatter(
+            x=df_comparacao["data"],
+            y=df_comparacao["preco_medio"],
+            name=nome_comparacao,
+            line=dict(width=1.5, color="#7f7f7f", dash="dot"),
+            hovertemplate=f"<b>{nome_comparacao}</b><br>%{{x|%b %Y}}: R$ %{{y:.2f}}<extra></extra>",
+        ))
+
     fig.update_layout(
-        title="Previsão de Preço — Próximos Meses",
+        title="Projeção de Preço — Próximos Meses",
         xaxis_title="Data",
         yaxis_title="Preço Médio (R$/litro)",
         template=TEMPLATE,
