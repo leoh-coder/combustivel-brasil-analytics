@@ -135,6 +135,8 @@ class TestTamanhoRemoto:
 
 
 PAGINA_ANP = """
+<a href="https://anp/shpc/dsas/glp/glp-2020-02.csv">2º semestre de 2020</a>
+<a href="https://anp/shpc/dsas/ca/ca-2020-02.csv">2º semestre de 2020</a>
 <a href="https://anp/shpc/dsas/ca/ca-2021-02.csv">2º semestre de 2021</a>
 <a href="https://anp/shpc/dsas/ca/precos-semestrais-ca.zip">1º semestre de 2022</a>
 <a href="https://anp/shpc/dsas/ca/ca-2023-02.zip">2° semestre de 2023</a>
@@ -151,10 +153,10 @@ class TestLinks:
         mock_get.return_value = MagicMock(text=PAGINA_ANP)
         selecionados, ignorados = ingestao.filtrar_links_csv(ingestao.descobrir_links_csv())
         assert [link["url"].split("/")[-1] for link in selecionados] == [
-            "ca-2021-02.csv", "precos-semestrais-ca.zip", "ca-2023-02.zip",
+            "ca-2020-02.csv", "ca-2021-02.csv", "precos-semestrais-ca.zip", "ca-2023-02.zip",
         ]
-        assert selecionados[2]["nome"] == "2º semestre de 2023"
-        assert len(ignorados) == 4
+        assert selecionados[3]["nome"] == "2º semestre de 2023"
+        assert len(ignorados) == 5
 
 
 class TestCobertura:
