@@ -74,11 +74,13 @@ class TestBaixarExternos:
         atualizar_dados.baixar_externos()
         assert linhas(pasta) == (10, 10)
 
-    def test_download_incompleto_nao_substitui(self, dolar, brent, pasta):
-        dolar.return_value = criar_dolar(8)
+    def test_download_sem_um_dos_anos_nao_substitui(self, dolar, brent, pasta):
+        completo = criar_dolar(400)
+        completo.to_parquet(pasta / "cotacao_dolar.parquet")
+        dolar.return_value = completo[completo["data"].dt.year == 2024]
         envelhecer(pasta, 31)
         atualizar_dados.baixar_externos()
-        assert linhas(pasta) == (10, 12)
+        assert linhas(pasta) == (400, 12)
 
 
 @patch("src.scraping.pd.read_csv", side_effect=URLError("sem rede"))
