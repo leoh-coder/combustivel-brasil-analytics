@@ -61,8 +61,8 @@ def preparar_features_temporais(
     df["media_movel_3m"] = preco_anterior.rolling(3).mean()
     df["media_movel_6m"] = preco_anterior.rolling(6).mean()
 
-    df["variacao_pct"] = df[coluna_preco].pct_change()
-    df["variacao_pct_3m"] = preco_anterior.pct_change(3)
+    df["variacao_pct"] = df[coluna_preco].pct_change(fill_method=None)
+    df["variacao_pct_3m"] = preco_anterior.pct_change(3, fill_method=None)
 
     df["mes_sin"] = np.sin(2 * np.pi * df["mes"] / 12)
     df["mes_cos"] = np.cos(2 * np.pi * df["mes"] / 12)
