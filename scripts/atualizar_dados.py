@@ -13,6 +13,7 @@ Precisa de internet e acesso ao site da ANP. Para pular uma etapa:
 import argparse
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
@@ -25,10 +26,18 @@ from src.utils import DATA_EXTERNAL, DATA_PROCESSED, DATA_RAW, setup_logger
 
 logger = setup_logger("atualizar_dados")
 NOTEBOOK = Path(__file__).parent.parent / "notebooks" / "04_modelagem_ml.ipynb"
+MAX_DIAS_EXTERNOS = 30
+
+
+def precisa_atualizar(caminho: Path) -> bool:
+    if not caminho.exists():
+        return True
+    dias = (time.time() - caminho.stat().st_mtime) / 86400
+    return dias > MAX_DIAS_EXTERNOS
 
 
 def baixar_externos() -> None:
-    """IPCA (sempre atualizado), e dólar e Brent (EIA, com FRED de reserva) se ainda não existirem."""
+    """IPCA (sempre atualizado), e dólar e Brent (EIA, com FRED de reserva) se faltarem ou tiverem mais de 30 dias."""
     from src.inflacao import salvar_ipca
     from src.scraping import salvar_dados_externos
 
@@ -36,8 +45,8 @@ def baixar_externos() -> None:
     salvar_ipca()
 
     esperados = [DATA_EXTERNAL / "cotacao_dolar.parquet", DATA_EXTERNAL / "preco_brent.parquet"]
-    if all(p.exists() for p in esperados):
-        logger.info("Dólar e Brent já existem em data/external; pulando.")
+    if not any(precisa_atualizar(p) for p in esperados):
+        logger.info("Dólar e Brent atualizados há menos de 30 dias; pulando.")
         return
     logger.info("Baixando dólar e Brent...")
     salvar_dados_externos()

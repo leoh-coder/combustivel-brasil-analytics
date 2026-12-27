@@ -1,4 +1,5 @@
 from datetime import datetime
+from pathlib import Path
 from typing import Optional
 
 import pandas as pd
@@ -90,7 +91,8 @@ def obter_preco_brent() -> pd.DataFrame:
         df = df.sort_values("data").reset_index(drop=True)
         logger.info(f"Preço Brent: {len(df)} registros obtidos")
         return df
-    except (requests.exceptions.RequestException, ValueError, KeyError) as e:
+    # o pandas baixa com urllib, que levanta URLError (um OSError)
+    except (OSError, ValueError, KeyError) as e:
         logger.warning(f"Falha ao obter dados do EIA: {e}")
         logger.info("Tentando fonte alternativa (FRED)...")
         return _obter_brent_fred()
@@ -110,9 +112,19 @@ def _obter_brent_fred() -> pd.DataFrame:
         df = df.sort_values("data").reset_index(drop=True)
         logger.info(f"Preço Brent (FRED): {len(df)} registros obtidos")
         return df
-    except (requests.exceptions.RequestException, ValueError) as e:
+    except (OSError, ValueError) as e:
         logger.error(f"Falha ao obter dados do FRED: {e}")
         return pd.DataFrame(columns=["data", "preco_brent_usd"])
+
+
+def _salvar_se_completo(df: pd.DataFrame, caminho: Path, nome: str) -> None:
+    # a cotação é baixada ano a ano: se um ano falhar, vem menos linha do que já temos
+    linhas_atuais = len(pd.read_parquet(caminho)) if caminho.exists() else 0
+    if df.empty or len(df) < linhas_atuais:
+        logger.warning(f"{nome} não foi atualizado; fica valendo o arquivo anterior, se existir.")
+        return
+    df.to_parquet(caminho, index=False)
+    logger.info(f"{nome} salvo: {caminho}")
 
 
 def salvar_dados_externos(
@@ -124,15 +136,13 @@ def salvar_dados_externos(
     if df_dolar is None:
         df_dolar = obter_cotacao_dolar()
     path_dolar = DATA_EXTERNAL / "cotacao_dolar.parquet"
-    df_dolar.to_parquet(path_dolar, index=False)
+    _salvar_se_completo(df_dolar, path_dolar, "Dólar")
     paths["dolar"] = str(path_dolar)
-    logger.info(f"Dólar salvo: {path_dolar}")
 
     if df_brent is None:
         df_brent = obter_preco_brent()
     path_brent = DATA_EXTERNAL / "preco_brent.parquet"
-    df_brent.to_parquet(path_brent, index=False)
+    _salvar_se_completo(df_brent, path_brent, "Brent")
     paths["brent"] = str(path_brent)
-    logger.info(f"Brent salvo: {path_brent}")
 
     return paths
