@@ -35,6 +35,11 @@ def setup_logger(name: str, level=logging.INFO) -> logging.Logger:
     return logger
 
 
+def formatar_horario_brasilia(timestamp: float) -> str:
+    momento = pd.Timestamp(timestamp, unit="s", tz="America/Sao_Paulo")
+    return momento.strftime("%d/%m/%Y %H:%M")
+
+
 def construir_coluna_data(df: pd.DataFrame) -> pd.Series:
     return pd.to_datetime(
         df["ano"].astype(int).astype(str) + "-"
