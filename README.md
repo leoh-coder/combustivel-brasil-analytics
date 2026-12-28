@@ -91,7 +91,7 @@ python scripts/download_anp.py
 ```
 
 O download confere o tamanho de cada arquivo e baixa de novo os que estiverem incompletos.
-Para baixar tudo (ANP, dólar, Brent e IPCA), refazer o ETL e rodar o notebook 04 de uma vez, use `python scripts/atualizar_dados.py`. Não precisa de chave nenhuma; o `.env` só é usado no envio para o S3.
+Para baixar tudo (ANP, dólar, Brent e IPCA), refazer o ETL e rodar o notebook 04 de uma vez, use `python scripts/atualizar_dados.py`. Dólar e Brent só são baixados de novo depois de 30 dias. Não precisa de chave nenhuma; o `.env` só é usado no envio para o S3.
 
 ### 4. Executar o ETL
 
