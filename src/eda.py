@@ -99,15 +99,24 @@ def plot_comparativo_estados(
     return fig
 
 
+def agrupar_bandeiras(df: pd.DataFrame, top_n: int = 8) -> pd.DataFrame:
+    """Mantém as bandeiras com mais registros e junta o resto em "Outras"."""
+    maiores = df.groupby("bandeira")["n_registros"].sum().nlargest(top_n).index
+    df = df.assign(
+        bandeira=df["bandeira"].where(df["bandeira"].isin(maiores), "Outras"),
+        soma=df["preco_medio"] * df["n_registros"],
+    )
+    # preço do mês ponderado pelo número de registros de cada bandeira
+    df = df.groupby(["ano", "mes", "bandeira"], as_index=False)[["soma", "n_registros"]].sum()
+    df["preco_medio"] = df["soma"] / df["n_registros"]
+    return df.drop(columns="soma")
+
+
 def plot_bandeiras(
     df: pd.DataFrame,
     produto: str = "Gasolina Comum",
 ) -> plt.Figure:
-    subset = df[df["produto_padronizado"] == produto]
-
-    contagem = subset["bandeira"].value_counts()
-    bandeiras_relevantes = contagem[contagem > 100].index
-    subset = subset[subset["bandeira"].isin(bandeiras_relevantes)]
+    subset = agrupar_bandeiras(df[df["produto_padronizado"] == produto])
 
     fig, ax = plt.subplots(figsize=(14, 7))
     ordem = (
@@ -116,6 +125,7 @@ def plot_bandeiras(
         .sort_values(ascending=False)
         .index
     )
+    ordem = [b for b in ordem if b != "Outras"] + ["Outras"] * ("Outras" in ordem)
     sns.boxplot(
         data=subset,
         x="bandeira",
