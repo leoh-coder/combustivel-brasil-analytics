@@ -469,7 +469,7 @@ def plot_correlacao_heatmap(df: pd.DataFrame) -> plt.Figure:
     corr = df[cols_presentes].corr()
 
     labels = {
-        "valor_venda": "Preço Combustível",
+        "valor_venda": "Preço da Gasolina",
         "dolar_venda": "Dólar (USD/BRL)",
         "preco_brent_usd": "Petróleo Brent (USD)",
     }
@@ -481,7 +481,7 @@ def plot_correlacao_heatmap(df: pd.DataFrame) -> plt.Figure:
         fmt=".3f", linewidths=0.5, ax=ax, square=True,
     )
     ax.set_title(
-        "Correlação: Combustível vs Dólar vs Brent",
+        "Correlação: Gasolina Comum vs Dólar vs Brent",
         fontsize=14, fontweight="bold",
     )
     plt.tight_layout()
