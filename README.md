@@ -25,7 +25,7 @@ O artefato processado atual consolida **25.032.687 registros** (2004–2025), e 
 - **Python 3.13** · pandas · DuckDB · PyArrow
 - **Machine Learning:** scikit-learn (Random Forest, Gradient Boosting, KMeans) · statsmodels (Holt-Winters)
 - **Dashboard:** Streamlit · Plotly
-- **Testes:** pytest — 115 testes automatizados
+- **Testes:** pytest — 125 testes automatizados
 - **Dados:** ANP · Banco Central do Brasil · EIA (U.S. Energy Information Administration)
 
 ---
@@ -58,7 +58,7 @@ Combustivel Brasil Analytics/
 │   ├── 03_eda.ipynb
 │   ├── 04_modelagem_ml.ipynb
 │   └── 05_correlacao.ipynb
-├── tests/                # 115 testes automatizados (ETL, ML, backtest, inflação, download)
+├── tests/                # 125 testes automatizados (ETL, ML, backtest, inflação, download)
 └── requirements.txt      # Dependências com versões fixas
 ```
 
@@ -188,7 +188,9 @@ Random Forest e Gradient Boosting preveem a variação do mês usando só meses 
 
 Nenhum modelo tem R² positivo. O Random Forest e o Gradient Boosting perdem do baseline ingênuo, e a regressão linear fica quase igual a ele. Com essas features, não consegui prever a variação mensal do preço.
 
-Esses modelos não usam dólar nem Brent. Testei dólar e Brent como variáveis e não melhorou a previsão: com a variação dos dois nos 3 meses anteriores, prevendo a variação do preço real, o melhor modelo (regressão linear) teve MAE de 0,0156, contra 0,0136 de supor que o preço não muda. Por isso eles ficaram fora do dashboard.
+Esses modelos não usam dólar nem Brent. Testei dólar e Brent como variáveis e não melhorou a previsão: com a variação dos dois nos 3 meses anteriores, prevendo a variação do preço real, o melhor modelo (regressão linear) teve MAE de 0,0157, contra 0,0136 de supor que o preço não muda. Por isso eles ficaram fora do dashboard.
+
+Para refazer o experimento, com o ETL rodado e os dados externos baixados: `python scripts/experimento_dolar_brent.py`. Em setembro de 2026 a EIA retirou dias antigos da série do Brent. Minha cópia ainda tem esses dias; com o arquivo que a EIA publica hoje, o MAE da regressão linear sai 0,0156.
 
 O Holt-Winters, na validação da página (5 janelas de 12 meses), tem MAE de R$ 0,6591/L.
 
