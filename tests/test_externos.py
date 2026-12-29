@@ -1,5 +1,3 @@
-import os
-import time
 from unittest.mock import patch
 from urllib.error import URLError
 
@@ -25,10 +23,9 @@ def criar_brent(n):
     })
 
 
-def envelhecer(pasta, dias):
-    quando = time.time() - dias * 86400
-    for nome in ("cotacao_dolar.parquet", "preco_brent.parquet"):
-        os.utime(pasta / nome, (quando, quando))
+def passar_dias(monkeypatch, dias):
+    ultimo_dia = criar_dolar(10)["data"].max()
+    monkeypatch.setattr(atualizar_dados, "hoje", lambda: ultimo_dia + pd.Timedelta(days=dias))
 
 
 @pytest.fixture
@@ -51,14 +48,14 @@ def linhas(pasta):
 @patch("src.scraping.obter_preco_brent", return_value=criar_brent(12))
 @patch("src.scraping.obter_cotacao_dolar", return_value=criar_dolar(12))
 class TestBaixarExternos:
-    def test_arquivo_recente_nao_baixa(self, dolar, brent, pasta):
-        envelhecer(pasta, 29)
+    def test_arquivo_recente_nao_baixa(self, dolar, brent, pasta, monkeypatch):
+        passar_dias(monkeypatch, 29)
         atualizar_dados.baixar_externos()
         dolar.assert_not_called()
         brent.assert_not_called()
 
-    def test_arquivo_com_mais_de_30_dias_baixa_de_novo(self, dolar, brent, pasta):
-        envelhecer(pasta, 31)
+    def test_arquivo_com_mais_de_30_dias_baixa_de_novo(self, dolar, brent, pasta, monkeypatch):
+        passar_dias(monkeypatch, 31)
         atualizar_dados.baixar_externos()
         assert linhas(pasta) == (12, 12)
 
@@ -67,20 +64,27 @@ class TestBaixarExternos:
         atualizar_dados.baixar_externos()
         assert linhas(pasta) == (12, 12)
 
-    def test_falha_mantem_o_arquivo_anterior(self, dolar, brent, pasta):
+    def test_falha_mantem_o_arquivo_anterior(self, dolar, brent, pasta, monkeypatch):
         dolar.return_value = criar_dolar(0)
         brent.return_value = criar_brent(0)
-        envelhecer(pasta, 31)
+        passar_dias(monkeypatch, 31)
         atualizar_dados.baixar_externos()
         assert linhas(pasta) == (10, 10)
 
-    def test_download_sem_um_dos_anos_mantem_o_ano(self, dolar, brent, pasta):
+    def test_download_sem_um_dos_anos_mantem_o_ano(self, dolar, brent, pasta, monkeypatch):
         completo = criar_dolar(400)
         completo.to_parquet(pasta / "cotacao_dolar.parquet")
         dolar.return_value = completo[completo["data"].dt.year == 2024]
-        envelhecer(pasta, 31)
+        passar_dias(monkeypatch, 31)
         atualizar_dados.baixar_externos()
         assert linhas(pasta) == (400, 12)
+
+    def test_download_sem_os_dias_recentes_tenta_de_novo(self, dolar, brent, pasta, monkeypatch):
+        dolar.return_value = criar_dolar(5)
+        passar_dias(monkeypatch, 31)
+        atualizar_dados.baixar_externos()
+        atualizar_dados.baixar_externos()
+        assert dolar.call_count == 2
 
 
 @patch("src.scraping.pd.read_csv", side_effect=URLError("sem rede"))
