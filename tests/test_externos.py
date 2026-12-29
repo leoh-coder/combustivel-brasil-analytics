@@ -74,7 +74,7 @@ class TestBaixarExternos:
         atualizar_dados.baixar_externos()
         assert linhas(pasta) == (10, 10)
 
-    def test_download_sem_um_dos_anos_nao_substitui(self, dolar, brent, pasta):
+    def test_download_sem_um_dos_anos_mantem_o_ano(self, dolar, brent, pasta):
         completo = criar_dolar(400)
         completo.to_parquet(pasta / "cotacao_dolar.parquet")
         dolar.return_value = completo[completo["data"].dt.year == 2024]
@@ -87,3 +87,32 @@ class TestBaixarExternos:
 @patch("src.scraping.pd.read_excel", side_effect=URLError("sem rede"))
 def test_brent_sem_rede_devolve_vazio(excel, csv):
     assert scraping.obter_preco_brent().empty
+
+
+@pytest.mark.parametrize("nome, criar, coluna", [
+    ("cotacao_dolar.parquet", criar_dolar, "cotacao_venda"),
+    ("preco_brent.parquet", criar_brent, "preco_brent_usd"),
+])
+class TestJuntarComArquivoAnterior:
+    def salvar(self, pasta, nome, novo):
+        if nome == "cotacao_dolar.parquet":
+            scraping.salvar_dados_externos(novo, criar_brent(0))
+        else:
+            scraping.salvar_dados_externos(criar_dolar(0), novo)
+        return pd.read_parquet(pasta / nome)
+
+    def test_dias_faltando_sao_mantidos_e_valor_novo_vence(self, pasta, nome, criar, coluna):
+        antigo = criar(10)
+        novo = antigo.drop(index=[3, 4]).assign(**{coluna: 1.0})
+        salvo = self.salvar(pasta, nome, novo)
+        assert list(salvo["data"]) == list(antigo["data"])
+        assert list(salvo.loc[[3, 4], coluna]) == list(antigo.loc[[3, 4], coluna])
+        assert (salvo.drop(index=[3, 4])[coluna] == 1.0).all()
+
+    def test_arquivo_completo_substitui_o_antigo(self, pasta, nome, criar, coluna):
+        novo = criar(10).assign(**{coluna: 1.0})
+        pd.testing.assert_frame_equal(self.salvar(pasta, nome, novo), novo)
+
+    def test_datas_a_mais_entram(self, pasta, nome, criar, coluna):
+        novo = criar(15)
+        pd.testing.assert_frame_equal(self.salvar(pasta, nome, novo), novo)

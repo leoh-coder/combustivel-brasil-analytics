@@ -117,14 +117,18 @@ def _obter_brent_fred() -> pd.DataFrame:
         return pd.DataFrame(columns=["data", "preco_brent_usd"])
 
 
-def _salvar_se_completo(df: pd.DataFrame, caminho: Path, nome: str) -> None:
-    # a cotação é baixada ano a ano: se um ano falhar, ele some do resultado
-    anos_atuais = set()
-    if caminho.exists():
-        anos_atuais = set(pd.to_datetime(pd.read_parquet(caminho)["data"]).dt.year)
-    if df.empty or not anos_atuais <= set(df["data"].dt.year):
+def _salvar_juntando(df: pd.DataFrame, caminho: Path, nome: str) -> None:
+    if df.empty:
         logger.warning(f"{nome} não foi atualizado; fica valendo o arquivo anterior, se existir.")
         return
+    # junta com o arquivo anterior para não perder dias que a fonte deixou de
+    # devolver; nas datas repetidas vale o valor novo
+    if caminho.exists():
+        antigo = pd.read_parquet(caminho)
+        mantidos = antigo[~antigo["data"].isin(df["data"])]
+        if not mantidos.empty:
+            logger.warning(f"{nome}: {len(mantidos)} dias não vieram no download e foram mantidos.")
+            df = pd.concat([mantidos, df]).sort_values("data").reset_index(drop=True)
     df.to_parquet(caminho, index=False)
     logger.info(f"{nome} salvo: {caminho}")
 
@@ -138,13 +142,13 @@ def salvar_dados_externos(
     if df_dolar is None:
         df_dolar = obter_cotacao_dolar()
     path_dolar = DATA_EXTERNAL / "cotacao_dolar.parquet"
-    _salvar_se_completo(df_dolar, path_dolar, "Dólar")
+    _salvar_juntando(df_dolar, path_dolar, "Dólar")
     paths["dolar"] = str(path_dolar)
 
     if df_brent is None:
         df_brent = obter_preco_brent()
     path_brent = DATA_EXTERNAL / "preco_brent.parquet"
-    _salvar_se_completo(df_brent, path_brent, "Brent")
+    _salvar_juntando(df_brent, path_brent, "Brent")
     paths["brent"] = str(path_brent)
 
     return paths
