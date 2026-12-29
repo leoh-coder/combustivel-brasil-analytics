@@ -133,7 +133,7 @@ def plot_bandeiras(
         order=ordem,
         hue="bandeira",
         hue_order=ordem,
-        palette="Set2",
+        palette="Set3",
         dodge=False,
         ax=ax,
     )
