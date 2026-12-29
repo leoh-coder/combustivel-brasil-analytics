@@ -15,7 +15,7 @@ O artefato processado atual consolida **25.032.687 registros** (2004–2025), e 
 | **ETL** | Limpeza e enriquecimento de ~25M registros (artefato processado atual) com batch processing + DuckDB para evitar OOM |
 | **EDA** | Evolução histórica, sazonalidade, impacto de COVID / Guerra Ucrânia / política Petrobras |
 | **ML** | Projeção de até 6 meses com faixas de 80% e 95%, preço real (IPCA), backtest com origem móvel, comparação entre Holt-Winters, Random Forest, Gradient Boosting e baselines + clustering de municípios por KMeans + análise contrafactual de impacto de choques externos |
-| **Correlação** | Correlação entre preço do combustível, câmbio USD/BRL e Brent |
+| **Correlação** | Correlação entre preço da gasolina comum, câmbio USD/BRL e Brent |
 | **Dashboard** | App Streamlit com 5 páginas, filtros dinâmicos e gráficos Plotly interativos |
 
 ---
@@ -25,7 +25,7 @@ O artefato processado atual consolida **25.032.687 registros** (2004–2025), e 
 - **Python 3.13** · pandas · DuckDB · PyArrow
 - **Machine Learning:** scikit-learn (Random Forest, Gradient Boosting, KMeans) · statsmodels (Holt-Winters)
 - **Dashboard:** Streamlit · Plotly
-- **Testes:** pytest — 125 testes automatizados
+- **Testes:** pytest — 132 testes automatizados
 - **Dados:** ANP · Banco Central do Brasil · EIA (U.S. Energy Information Administration)
 
 ---
@@ -58,7 +58,7 @@ Combustivel Brasil Analytics/
 │   ├── 03_eda.ipynb
 │   ├── 04_modelagem_ml.ipynb
 │   └── 05_correlacao.ipynb
-├── tests/                # 125 testes automatizados (ETL, ML, backtest, inflação, download)
+├── tests/                # 132 testes automatizados (ETL, ML, backtest, inflação, download)
 └── requirements.txt      # Dependências com versões fixas
 ```
 
@@ -190,7 +190,7 @@ Nenhum modelo tem R² positivo. O Random Forest e o Gradient Boosting perdem do 
 
 Esses modelos não usam dólar nem Brent. Testei dólar e Brent como variáveis e não melhorou a previsão: com a variação dos dois nos 3 meses anteriores, prevendo a variação do preço real, o melhor modelo (regressão linear) teve MAE de 0,0157, contra 0,0136 de supor que o preço não muda. Por isso eles ficaram fora do dashboard.
 
-Para refazer o experimento, com o ETL rodado e os dados externos baixados: `python scripts/experimento_dolar_brent.py`. Em setembro de 2026 a EIA retirou dias antigos da série do Brent. Minha cópia ainda tem esses dias; com o arquivo que a EIA publica hoje, o MAE da regressão linear sai 0,0156.
+Para refazer o experimento, com o ETL rodado e os dados externos baixados: `python scripts/experimento_dolar_brent.py`. Em setembro de 2026 a EIA retirou dias antigos da série do Brent. Recuperei esses dias da versão guardada no ALFRED (FRED) para a minha cópia; com o arquivo que a EIA publica hoje, o MAE da regressão linear sai 0,0156.
 
 O Holt-Winters, na validação da página (5 janelas de 12 meses), tem MAE de R$ 0,6591/L.
 
