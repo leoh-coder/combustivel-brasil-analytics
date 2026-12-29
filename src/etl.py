@@ -280,10 +280,16 @@ def executar_queries_duckdb(parquet_path: Path) -> dict:
             f"CREATE VIEW combustiveis AS SELECT * FROM read_parquet('{parquet_path}')"
         )
 
+        # média das médias mensais, como no dashboard: a ANP coletou mais em alguns
+        # anos, e a média direta dos registros puxaria o preço para eles
         resultados["top_estados_gasolina"] = con.execute("""
-            SELECT estado_sigla, AVG(valor_venda) as preco_medio, COUNT(*) as n_registros
-            FROM combustiveis
-            WHERE produto_padronizado = 'Gasolina Comum'
+            SELECT estado_sigla, AVG(preco_mes) as preco_medio, SUM(n)::BIGINT as n_registros
+            FROM (
+                SELECT estado_sigla, ano, mes, AVG(valor_venda) as preco_mes, COUNT(*) as n
+                FROM combustiveis
+                WHERE produto_padronizado = 'Gasolina Comum'
+                GROUP BY estado_sigla, ano, mes
+            )
             GROUP BY estado_sigla
             ORDER BY preco_medio DESC
             LIMIT 10
