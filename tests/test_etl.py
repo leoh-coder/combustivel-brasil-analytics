@@ -5,6 +5,7 @@ from uuid import uuid4
 import pandas as pd
 
 import src.etl as etl
+from dashboard.components.charts import grafico_estados_ranking
 from src.etl import normalizar_texto, padronizar_colunas, limpar_dados
 
 
@@ -177,3 +178,26 @@ class TestLerCsvZipado:
         with zipfile.ZipFile(arq, "w") as z:
             z.writestr("leia-me.txt", "nada")
         assert _ler_csv(arq) is None
+
+
+def test_ranking_de_estados_igual_ao_do_dashboard(tmp_path):
+    # AC tem 3 coletas no mês barato e 1 no caro: a média dos meses é 5, a dos registros é 4
+    df = pd.DataFrame({
+        "ano": 2024,
+        "mes": [1, 1, 1, 2, 1, 2],
+        "estado_sigla": ["AC"] * 4 + ["SP"] * 2,
+        "municipio": "X",
+        "bandeira": "BRANCA",
+        "produto_padronizado": "Gasolina Comum",
+        "valor_venda": [3.0, 3.0, 3.0, 7.0, 4.0, 5.0],
+    })
+    caminho = tmp_path / "dados.parquet"
+    df.to_parquet(caminho)
+    ranking = etl.executar_queries_duckdb(caminho)["top_estados_gasolina"]
+    ranking = ranking.set_index("estado_sigla")
+    assert ranking["preco_medio"].to_dict() == {"AC": 5.0, "SP": 4.5}
+    assert ranking["n_registros"].to_dict() == {"AC": 4, "SP": 2}
+
+    mensal = etl.criar_aggregacoes(df)["mensal_estado_produto"]
+    barras = grafico_estados_ranking(mensal, "Gasolina Comum").data[0]
+    assert dict(zip(barras.y, barras.x)) == {"AC": 5.0, "SP": 4.5}
