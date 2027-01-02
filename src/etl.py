@@ -43,7 +43,7 @@ def _ler_csv(csv_file: Path) -> Optional[pd.DataFrame]:
 
 def _ler_fluxo(origem, csv_file: Path) -> Optional[pd.DataFrame]:
     ultimo_erro = None
-    # os CSVs da ANP começam com BOM, e o utf-8-sig tira essa marca da primeira coluna
+    # quase todos os CSVs da ANP começam com BOM; o utf-8-sig lê com ou sem essa marca
     for sep, enc in [(";", "utf-8-sig"), (";", "latin-1"), ("\t", "utf-8-sig")]:
         try:
             if hasattr(origem, "seek"):
