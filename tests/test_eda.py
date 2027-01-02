@@ -3,8 +3,9 @@ import matplotlib
 matplotlib.use("Agg")
 
 import pandas as pd
+import pytest
 
-from src.eda import agrupar_bandeiras, plot_bandeiras
+from src.eda import agrupar_bandeiras, padronizar_bandeiras, plot_bandeiras
 
 
 def criar_bandeiras():
@@ -38,3 +39,25 @@ def test_grafico_mostra_8_bandeiras_e_outras_no_fim():
     fig = plot_bandeiras(df)
     nomes = [t.get_text() for t in fig.axes[0].get_xticklabels()]
     assert nomes == list("HGFEDCBA") + ["Outras"]
+
+
+def test_nomes_da_mesma_empresa_viram_um_so():
+    df = pd.DataFrame({
+        "ano": 2023,
+        "mes": 7,
+        "bandeira": ["PETROBRAS DISTRIBUIDORA S.A.", "VIBRA ENERGIA", "VIBRA", "ALESAT", "ALE"],
+        "preco_medio": [4.0, 5.0, 7.0, 6.0, 5.0],
+        "n_registros": [10, 10, 20, 30, 10],
+    })
+    agrupado = agrupar_bandeiras(padronizar_bandeiras(df)).set_index("bandeira")
+    assert agrupado["preco_medio"].to_dict() == {"ALE": 5.75, "VIBRA": 5.75}
+    assert agrupado["n_registros"].to_dict() == {"ALE": 40, "VIBRA": 40}
+
+
+@pytest.mark.parametrize("nome", [
+    "BRANCA", "IPIRANGA", "CBPI", "RAIZEN", "RAIZEN MIME", "COSAN LUBRIFICANTES",
+    "PETROBRASIL", "PETROBAHIA", "ALE COMBUSTIVEIS", "SATELITE", "FEDERAL ENERGIA",
+])
+def test_empresas_diferentes_ou_em_duvida_ficam_separadas(nome):
+    df = pd.DataFrame({"bandeira": [nome, None]})
+    assert padronizar_bandeiras(df)["bandeira"].tolist() == [nome, None]
