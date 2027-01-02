@@ -12,6 +12,7 @@ from dashboard.components.filters import (
     aplicar_filtros,
 )
 from dashboard.components.charts import grafico_estados_ranking
+from dashboard.components.tabelas import tabela_estados
 
 st.header("🗺️ Comparativo entre Estados")
 
@@ -73,17 +74,4 @@ if estados_selecionados:
     st.plotly_chart(fig, width="stretch")
 
 with st.expander("📋 Tabela comparativa por estado"):
-    resumo = (
-        df_filtrado.groupby("estado_sigla")["preco_medio"]
-        .agg(["mean", "min", "max", "std", "count"])
-        .round(2)
-        .sort_values("mean", ascending=False)
-        .rename(columns={
-            "mean": "Preço Médio",
-            "min": "Mínimo",
-            "max": "Máximo",
-            "std": "Desvio Padrão",
-            "count": "Registros",
-        })
-    )
-    st.dataframe(resumo, width="stretch")
+    st.dataframe(tabela_estados(df_filtrado), width="stretch")
