@@ -45,13 +45,14 @@ def test_nomes_da_mesma_empresa_viram_um_so():
     df = pd.DataFrame({
         "ano": 2023,
         "mes": 7,
-        "bandeira": ["PETROBRAS DISTRIBUIDORA S.A.", "VIBRA ENERGIA", "VIBRA", "ALESAT", "ALE"],
-        "preco_medio": [4.0, 5.0, 7.0, 6.0, 5.0],
-        "n_registros": [10, 10, 20, 30, 10],
+        "bandeira": ["PETROBRAS DISTRIBUIDORA S.A.", "VIBRA ENERGIA", "VIBRA", "ALESAT", "ALE",
+                     "TOTAL BRASIL", "TOTALENERGIES"],
+        "preco_medio": [4.0, 5.0, 7.0, 6.0, 5.0, 4.0, 6.0],
+        "n_registros": [10, 10, 20, 30, 10, 5, 15],
     })
     agrupado = agrupar_bandeiras(padronizar_bandeiras(df)).set_index("bandeira")
-    assert agrupado["preco_medio"].to_dict() == {"ALE": 5.75, "VIBRA": 5.75}
-    assert agrupado["n_registros"].to_dict() == {"ALE": 40, "VIBRA": 40}
+    assert agrupado["preco_medio"].to_dict() == {"ALE": 5.75, "TOTALENERGIES": 5.5, "VIBRA": 5.75}
+    assert agrupado["n_registros"].to_dict() == {"ALE": 40, "TOTALENERGIES": 20, "VIBRA": 40}
 
 
 @pytest.mark.parametrize("nome", [
