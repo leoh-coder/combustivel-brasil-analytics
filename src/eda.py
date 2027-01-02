@@ -99,6 +99,19 @@ def plot_comparativo_estados(
     return fig
 
 
+# nomes que a ANP usou para a mesma empresa ao longo dos anos
+BANDEIRAS_EQUIVALENTES = {
+    "PETROBRAS DISTRIBUIDORA S.A.": "VIBRA",
+    "VIBRA ENERGIA": "VIBRA",
+    "ALESAT": "ALE",
+    "TOTAL BRASIL": "TOTALENERGIES",
+}
+
+
+def padronizar_bandeiras(df: pd.DataFrame) -> pd.DataFrame:
+    return df.assign(bandeira=df["bandeira"].replace(BANDEIRAS_EQUIVALENTES))
+
+
 def agrupar_bandeiras(df: pd.DataFrame, top_n: int = 8) -> pd.DataFrame:
     """Mantém as bandeiras com mais registros e junta o resto em "Outras"."""
     maiores = df.groupby("bandeira")["n_registros"].sum().nlargest(top_n).index

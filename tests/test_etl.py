@@ -180,6 +180,37 @@ class TestLerCsvZipado:
         assert _ler_csv(arq) is None
 
 
+class TestBom:
+    """Quase todos os CSVs da ANP começam com BOM (marca de codificação)."""
+
+    CONTEUDO = (
+        "Regiao - Sigla;Estado - Sigla;Municipio;CNPJ da Revenda;Produto;Data da Coleta;Valor de Venda;Bandeira\n"
+        "SE;SP;SÃO PAULO;1;GASOLINA;01/01/2024;5,50;IPIRANGA\n"
+        "N;AC;RIO BRANCO;2;ETANOL;02/01/2024;3,90;BRANCA\n"
+    )
+
+    def _rodar_etl(self, base, encoding, monkeypatch):
+        for nome in ("raw", "processed", "external"):
+            (base / nome).mkdir(parents=True)
+            monkeypatch.setattr(etl, f"DATA_{nome.upper()}", base / nome)
+        (base / "raw" / "a.csv").write_text(self.CONTEUDO, encoding=encoding)
+        etl.executar_pipeline_etl(salvar_parquet=False)
+        saida = pd.read_parquet(base / "processed" / "combustiveis_brasil.parquet")
+        return saida.sort_values("cnpj", ignore_index=True)
+
+    def test_primeira_coluna_sem_a_marca(self, tmp_path):
+        arq = tmp_path / "bom.csv"
+        arq.write_text(self.CONTEUDO, encoding="utf-8-sig")
+        assert arq.read_bytes().startswith(b"\xef\xbb\xbf")
+        assert etl._ler_csv(arq).columns[0] == "Regiao - Sigla"
+
+    def test_etl_igual_com_e_sem_bom(self, tmp_path, monkeypatch):
+        com = self._rodar_etl(tmp_path / "com", "utf-8-sig", monkeypatch)
+        sem = self._rodar_etl(tmp_path / "sem", "utf-8", monkeypatch)
+        assert com["regiao"].tolist() == ["SE", "N"]
+        pd.testing.assert_frame_equal(com, sem)
+
+
 def test_ranking_de_estados_igual_ao_do_dashboard(tmp_path):
     # AC tem 3 coletas no mês barato e 1 no caro: a média dos meses é 5, a dos registros é 4
     df = pd.DataFrame({
